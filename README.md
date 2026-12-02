@@ -2,27 +2,27 @@
 
 ## 🚀 Project Overview
 
-Project ini terdiri dari **3 service utama**:
+This project consists of **3 main services**:
 
 - **Backend** → Node.js Express
 - **Frontend** → Vue.js 2
-- **Worker** → RabbitMQ consumer di dalam folder backend
+- **Worker** → RabbitMQ consumer inside the backend folder
 
-Tambahan service internal:
+Additional internal services:
 
 - **Redis** (cache & queue)
 - **RabbitMQ** (message broker)
 
 ---
 
-## 📂 Struktur Folder
+## 📂 Folder Structure
 
 ```
 
 project-root/
 ├── backend/ # repo backend (bitbucket branch uat)
 ├── frontend/ # repo frontend (bitbucket branch uat)
-├── docker-compose.dev.yml # config untuk development
+├── docker-compose.dev.yml # development config
 ├── Makefile # shortcut command
 └── README.md
 
@@ -34,43 +34,43 @@ project-root/
 
 ### Development Mode
 
-Menjalankan backend, frontend, worker dengan **hot reload** (mount volume ke host)
+Runs the backend, frontend, and worker with **hot reload** (volumes are mounted from the host).
 
 ```bash
 make uat
 ```
 
-Akses:
+Access:
 
 - Frontend → [http://localhost:8083](http://localhost:8083)
 - Backend → [http://localhost:8990](http://localhost:8990)
-- Rabbitmq → [http://localhost:15673](http://localhost:15673)
+- RabbitMQ → [http://localhost:15673](http://localhost:15673)
 
 ## 📜 Makefile Commands
 
-| Command               | Deskripsi                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `make uat`            | Jalankan container di mode **development** (menjalankan "remove node_modules" dan "npm install") |
-| `make uat-new`        | untuk Docker version terbaru (menjalankan "remove node_modules" dan "npm install")               |
-| `make master`         | Jalankan container di mode **prod** (menjalankan "remove node_modules" dan "npm install")        |
-| `make master-new`     | untuk Docker version terbaru (menjalankan "remove node_modules" dan "npm install")               |
-| `make dev-uat`        | Jalankan container di mode **development**                                                       |
-| `make dev-uat-new`    | untuk Docker version terbaru                                                                     |
-| `make dev-master`     | Jalankan container di mode **prod**                                                              |
-| `make dev-master-new` | untuk Docker version terbaru                                                                     |
+| Command               | Description                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| `make uat`            | Runs the containers in **development** mode (removes `node_modules` and runs `npm install`)       |
+| `make uat-new`        | Same as above, for newer Docker versions (removes `node_modules` and runs `npm install`)          |
+| `make master`         | Runs the containers in **production** mode (removes `node_modules` and runs `npm install`)        |
+| `make master-new`     | Same as above, for newer Docker versions (removes `node_modules` and runs `npm install`)          |
+| `make dev-uat`        | Runs the containers in **development** mode                                                       |
+| `make dev-uat-new`    | Same as above, for newer Docker versions                                                          |
+| `make dev-master`     | Runs the containers in **production** mode                                                        |
+| `make dev-master-new` | Same as above, for newer Docker versions                                                          |
 
 ---
 
 ## 🛠 Logs & Debugging
 
-Lalu buka [http://localhost:15673](http://localhost:15672)
+Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:15673)
 (default login: `guest` / `guest`).
 
 ---
 
-## ✅ Rekomendasi Workflow
+## ✅ Recommended Workflow
 
-1. Install Node.js, NVM(Node Version Manager), Docker dan Git di local. Jalankan cek version ini:
+1. Install Node.js, NVM (Node Version Manager), Docker, and Git on your local machine. Check the installed versions:
 
    ```bash
    node -v
@@ -79,12 +79,12 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    git -v
    ```
 
-   → Pastikan Node.js, NVM(Node Version Manager), Docker dan Git sudah terinstall di local
+   → Make sure Node.js, NVM (Node Version Manager), Docker, and Git are installed locally.
 
-   NVM (Node Version Manager) ini digunakan untuk bisa switch ke Node version yang ingin digunakan.
-   Referensi install NVM : https://wi-ki.sociolla.info/nodejs-version-upgrade-complete-guide/how-to-install-nvm-and-node.html (VPN Prod Sociolla)
+   NVM (Node Version Manager) lets you switch to the Node.js version you need.
+   NVM installation guide: https://wi-ki.sociolla.info/nodejs-version-upgrade-complete-guide/how-to-install-nvm-and-node.html (requires the Sociolla Prod VPN)
 
-2. Jalankan ini:
+2. Run:
 
    ```bash
    git clone git@github.com:batosayjeycode/jarvis-dockerize.git
@@ -92,9 +92,9 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    git checkout feature/dockerize
    ```
 
-   → Ini adalah clone repo ini, lalu pindah ke folder clone, lalu pilih branch "feature/dockerize"
+   → This clones this repository, moves into the cloned folder, and checks out the `feature/dockerize` branch.
 
-3. Jalankan ini:
+3. Run:
 
    ```bash
    git clone git@bitbucket.org:Sociolla/jarvis-api.git backend-temp
@@ -102,9 +102,9 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    rm -rf backend-temp
    ```
 
-   → Ini adalah clone repo jarvis-api, lalu menimpa isi file yang ada di folder backend
+   → This clones the `jarvis-api` repository and overwrites the contents of the `backend` folder with it.
 
-4. Jalankan ini:
+4. Run:
 
    ```bash
    git clone git@bitbucket.org:Sociolla/jarvis-web.git frontend-temp
@@ -112,28 +112,28 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    rm -rf frontend-temp
    ```
 
-   → Ini adalah clone repo jarvis-web, lalu menimpa isi file yang ada di folder frontend
+   → This clones the `jarvis-web` repository and overwrites the contents of the `frontend` folder with it.
 
-5. Cek node version dengan menjalankan ini:
+5. Check your Node.js version:
 
    ```bash
    node -v
    ```
 
-   → pastikan menggunakan node versi "**v16.14.2**"
+   → Make sure you are using Node.js **v16.14.2**.
 
-6. Jalankan ini:
+6. Run:
 
    ```bash
    cd backend
    git checkout uat
    ```
 
-   Lalu Buat file ".env" di folder backend (copy paste dari .env uat), lalu sesuaikan isinya dengan yang ada di file ".env-local"
+   Then create a `.env` file in the `backend` folder (copy it from the UAT `.env`), and adjust its values to match the `.env-local` file.
 
-   Noted: Jika melakukan git switch branch di folder backend, jangan lupa service "workers" ini di-restart di Docker ya
+   Note: If you switch Git branches in the `backend` folder, remember to restart the `workers` service in Docker.
 
-7. Jalankan ini:
+7. Run:
 
    ```bash
    cd ..
@@ -141,19 +141,19 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    git checkout uat
    ```
 
-   Cek file "config/default.env.js" di folder frontend, lalu sesuaikan isinya dengan yang ada di file "config/default-local.env.js".
+   Check the `config/default.env.js` file in the `frontend` folder, and adjust its values to match `config/default-local.env.js`.
 
-   Cek juga di file "package.json", lalu sesuaikan isinya dengan yang ada di file "package-local.json".
+   Also check `package.json`, and adjust its contents to match `package-local.json`.
 
-   Tambahkan code block "devServer" ini di file "vue.config.js" untuk bisa hot reload di setiap perubahan file. Port "8085" ini adalah port yang di-expose di file "docker-compose.dev.yml" di service "frontend". Sebagai contoh : "8085:8081", port expose adalah "8085".
+   Add the following `devServer` block to `vue.config.js` to enable hot reload on every file change. Port `8085` is the port exposed for the `frontend` service in `docker-compose.dev.yml`. For example, in `"8085:8081"`, the exposed port is `8085`.
 
    ```
    module.exports = {
      devServer: {
-       host: '0.0.0.0', // listen di semua interface (wajib di Docker)
+       host: '0.0.0.0', // listen on all interfaces (required in Docker)
        port: 8085,
        hot: true, // enable HMR
-       liveReload: true, // reload kalau ada perubahan
+       liveReload: true, // reload on changes
        client: {
          webSocketURL: 'ws://localhost:8085/ws',
        },
@@ -161,7 +161,7 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    };
    ```
 
-8. Jalankan:
+8. Run:
 
    ```bash
    docker pull redis:6
@@ -169,32 +169,32 @@ Lalu buka [http://localhost:15673](http://localhost:15672)
    docker pull node:16.14.2-alpine
    ```
 
-   → Ini dilakukan untuk download image Docker yang digunakan terlebih dahulu. Image ini digunakan di file docker-compose.dev.yml dan Dockerfile
+   → This downloads the required Docker images in advance. These images are used in `docker-compose.dev.yml` and the `Dockerfile`.
 
-9. Jalankan:
+9. Run:
 
-   untuk Docker version lama, menggunakan perintah `docker-compose`. Jalankan ini:
+   For older Docker versions, which use the `docker-compose` command, run:
 
    ```bash
    cd ..
    make uat
    ```
 
-   atau untuk Docker version terbaru, menggunakan perintah `docker compose`, bukan `docker-compose`. Jalankan ini:
+   For newer Docker versions, which use `docker compose` instead of `docker-compose`, run:
 
    ```bash
    cd ..
    make uat-new
    ```
 
-   → Pindah ke root folder, kemudian jalankan container
+   → This moves back to the root folder and starts the containers.
 
 ---
 
-⚡ Dengan setup ini:
+⚡ With this setup:
 
-- Redis & RabbitMQ hanya internal (lebih aman)
-- Backend & Frontend bisa auto update dari branch `uat`
-- Development & Production environment bisa dipilih dengan mudah
+- Redis and RabbitMQ are internal only (more secure).
+- The backend and frontend can be updated automatically from the `uat` branch.
+- You can easily choose between the development and production environments.
 
 ---
