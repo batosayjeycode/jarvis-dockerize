@@ -14,6 +14,7 @@ update-backend:
 	git pull origin $(GIT_BRANCH) && \
 	nvm use $(NODE_BACKEND) && \
 	rm -rf node_modules && \
+	rm -rf package-lock.json && \
 	npm install && \
 	npm install sociolla-core && \
 	npm install metric-collector
