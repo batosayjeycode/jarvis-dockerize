@@ -4,8 +4,8 @@
 
 This project consists of **3 main services**:
 
-- **Backend** → Node.js Express
-- **Frontend** → Vue.js 2
+- **Backend** → Node.js Express (Node.js 22.23.4)
+- **Frontend** → Vue.js 2 (Node.js 16.14.2)
 - **Worker** → RabbitMQ consumer inside the backend folder
 
 Additional internal services:
@@ -24,9 +24,24 @@ project-root/
 ├── frontend/ # repo frontend (bitbucket branch uat)
 ├── docker-compose.dev.yml # development config
 ├── Makefile # shortcut command
+├── setup.sh # automated setup script
 └── README.md
 
 ```
+
+---
+
+## ⚡ Quick Setup
+
+After cloning this repository (see step 2 of the [Recommended Workflow](#-recommended-workflow)), run:
+
+```bash
+./setup.sh
+```
+
+The script automates the steps in the Recommended Workflow below. It checks the prerequisites, installs the required Node.js versions with NVM, clones `jarvis-api` and `jarvis-web`, checks out the `uat` branch, pulls the Docker images, and starts the containers.
+
+It pauses for the steps that must be done manually: creating `backend/.env` and adjusting the frontend config files. To set everything up without starting the containers, run `./setup.sh --no-start`. The script is safe to re-run, because steps that are already done are skipped.
 
 ---
 
@@ -37,8 +52,10 @@ project-root/
 Runs the backend, frontend, and worker with **hot reload** (volumes are mounted from the host).
 
 ```bash
-make uat
+make jarvis-new
 ```
+
+For older Docker versions that use the `docker-compose` command, run `make jarvis` instead.
 
 Access:
 
@@ -48,16 +65,14 @@ Access:
 
 ## 📜 Makefile Commands
 
-| Command               | Description                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `make uat`            | Runs the containers in **development** mode (removes `node_modules` and runs `npm install`)       |
-| `make uat-new`        | Same as above, for newer Docker versions (removes `node_modules` and runs `npm install`)          |
-| `make master`         | Runs the containers in **production** mode (removes `node_modules` and runs `npm install`)        |
-| `make master-new`     | Same as above, for newer Docker versions (removes `node_modules` and runs `npm install`)          |
-| `make dev-uat`        | Runs the containers in **development** mode                                                       |
-| `make dev-uat-new`    | Same as above, for newer Docker versions                                                          |
-| `make dev-master`     | Runs the containers in **production** mode                                                        |
-| `make dev-master-new` | Same as above, for newer Docker versions                                                          |
+| Command                | Description                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make update-backend`  | Checks out and pulls the `uat` branch in `backend/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (including `sociolla-core` and `metric-collector`) |
+| `make update-frontend` | Checks out and pulls the `uat` branch in `frontend/`, switches to Node.js 16.14.2, removes `node_modules`, and runs `npm install`                                      |
+| `make jarvis`          | Runs `update-backend` and `update-frontend`, then builds and starts the containers with `docker-compose` (older Docker versions)                                        |
+| `make jarvis-new`      | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
+| `make jarvis-dev`      | Builds and starts the containers with `docker-compose`, without updating the code or dependencies (older Docker versions)                                              |
+| `make jarvis-new-dev`  | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
 
 ---
 
@@ -114,13 +129,14 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 
    → This clones the `jarvis-web` repository and overwrites the contents of the `frontend` folder with it.
 
-5. Check your Node.js version:
+5. Install the Node.js versions used by the backend and the frontend:
 
    ```bash
-   node -v
+   nvm install 22.23.4
+   nvm install 16.14.2
    ```
 
-   → Make sure you are using Node.js **v16.14.2**.
+   → The backend uses Node.js **v22.23.4** and the frontend uses Node.js **v16.14.2**. The Makefile switches between them automatically with `nvm use`.
 
 6. Run:
 
@@ -131,7 +147,7 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 
    Then create a `.env` file in the `backend` folder (copy it from the UAT `.env`), and adjust its values to match the `.env-local` file.
 
-   Note: If you switch Git branches in the `backend` folder, remember to restart the `workers` service in Docker.
+   Note: If you switch Git branches in the `backend` folder, remember to restart the worker services (`worker-export-data` and `task-trigger-schedule-job`) in Docker.
 
 7. Run:
 
@@ -145,17 +161,17 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 
    Also check `package.json`, and adjust its contents to match `package-local.json`.
 
-   Add the following `devServer` block to `vue.config.js` to enable hot reload on every file change. Port `8085` is the port exposed for the `frontend` service in `docker-compose.dev.yml`. For example, in `"8085:8081"`, the exposed port is `8085`.
+   Add the following `devServer` block to `vue.config.js` to enable hot reload on every file change. Inside the container, the dev server listens on port `8081` (set by `--port 8081` in the `serve` script). The `frontend` service in `docker-compose.dev.yml` exposes it on host port `8083` (`"8083:8081"`), so the browser connects to the hot-reload WebSocket through port `8083`.
 
    ```
    module.exports = {
      devServer: {
        host: '0.0.0.0', // listen on all interfaces (required in Docker)
-       port: 8085,
+       port: 8081,
        hot: true, // enable HMR
        liveReload: true, // reload on changes
        client: {
-         webSocketURL: 'ws://localhost:8085/ws',
+         webSocketURL: 'ws://localhost:8083/ws',
        },
      },
    };
@@ -167,9 +183,10 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
    docker pull redis:6
    docker pull rabbitmq:3-management
    docker pull node:16.14.2-alpine
+   docker pull node:22.23.4-alpine
    ```
 
-   → This downloads the required Docker images in advance. These images are used in `docker-compose.dev.yml` and the `Dockerfile`.
+   → This downloads the required Docker images in advance. These images are used in `docker-compose.dev.yml` and the `Dockerfile.dev` files.
 
 9. Run:
 
@@ -177,24 +194,24 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 
    ```bash
    cd ..
-   make uat
+   make jarvis
    ```
 
    For newer Docker versions, which use `docker compose` instead of `docker-compose`, run:
 
    ```bash
    cd ..
-   make uat-new
+   make jarvis-new
    ```
 
-   → This moves back to the root folder and starts the containers.
+   → This moves back to the root folder, updates both repositories and their dependencies, and starts the containers.
 
 ---
 
 ⚡ With this setup:
 
-- Redis and RabbitMQ are internal only (more secure).
-- The backend and frontend can be updated automatically from the `uat` branch.
-- You can easily choose between the development and production environments.
+- Redis and RabbitMQ run on an internal Docker network. Only the RabbitMQ management UI is exposed to the host.
+- The backend and frontend are updated from the `uat` branch every time you run `make jarvis` or `make jarvis-new`.
+- You can skip the update and start the containers directly with `make jarvis-dev` or `make jarvis-new-dev`.
 
 ---
