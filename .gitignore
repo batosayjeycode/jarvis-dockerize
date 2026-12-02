@@ -1,0 +1,29 @@
+# Whitelist: ignore everything except this repository's own files.
+# To track a new file or folder, add a "!" rule for it below.
+
+# Root
+/*
+!/.gitignore
+!/.claude/
+!/Makefile
+!/README.md
+!/docker-compose.dev.yml
+!/setup.sh
+!/backend/
+!/frontend/
+
+# Claude Code: keep shared config, ignore personal settings
+/.claude/settings.local.json
+
+# backend/ (jarvis-api is cloned here; keep only the Docker setup files)
+/backend/*
+!/backend/.env-local
+!/backend/Dockerfile.dev
+
+# frontend/ (jarvis-web is cloned here; keep only the Docker setup files)
+/frontend/*
+!/frontend/Dockerfile.dev
+!/frontend/package-local.json
+!/frontend/config/
+/frontend/config/*
+!/frontend/config/default-local.env.js
