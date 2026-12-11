@@ -161,8 +161,6 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 
    Check the `config/default.env.js` file in the `frontend` folder, and adjust its values to match `config/default-local.env.js`.
 
-   Also check `package.json`, and adjust its contents to match `package-local.json`.
-
    Add the following `devServer` block to `vue.config.js` to enable hot reload on every file change. Inside the container, the dev server listens on port `8081` (set by `--port 8081` in the `serve` script). The `frontend` service in `docker-compose.dev.yml` exposes it on host port `8083` (`"8083:8081"`), so the browser connects to the hot-reload WebSocket through port `8083`.
 
    ```
