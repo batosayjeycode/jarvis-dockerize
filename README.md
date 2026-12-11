@@ -39,9 +39,9 @@ After cloning this repository (see step 2 of the [Recommended Workflow](#-recomm
 ./setup.sh
 ```
 
-The script automates the steps in the Recommended Workflow below. It checks the prerequisites, installs the required Node.js versions with NVM, clones `jarvis-api` and `jarvis-web`, checks out the `uat` branch, pulls the Docker images, and starts the containers.
+The script automates the steps in the Recommended Workflow below. It checks the prerequisites, installs the required Node.js versions with NVM, clones `jarvis-api` and `jarvis-web`, and checks out the `uat` branch. It then installs the dependencies with `make update-backend` and `make update-frontend`, pulls the Docker images, and starts the containers with `make jarvis-new-dev` (or `make jarvis-dev` for older Docker versions).
 
-It pauses for the steps that must be done manually: creating `backend/.env` and adjusting the frontend config files. To set everything up without starting the containers, run `./setup.sh --no-start`. The script is safe to re-run, because steps that are already done are skipped.
+It pauses for the steps that must be done manually: creating `backend/.env` and adjusting the frontend config files. To install everything without starting the containers, run `./setup.sh --no-start`. The script is safe to re-run, because steps that are already done are skipped.
 
 ---
 

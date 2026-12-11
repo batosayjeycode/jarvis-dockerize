@@ -7,7 +7,11 @@
 #   ./setup.sh --no-start    Run the setup without starting the containers
 #   ./setup.sh --help        Show this help
 #
-# The script is safe to re-run: steps that are already done are skipped.
+# Dependencies are installed with the Makefile targets `update-backend` and
+# `update-frontend` (git pull, then a clean `npm install`).
+#
+# The script is safe to re-run: setup steps that are already done are skipped,
+# but dependencies are reinstalled on every run.
 
 set -euo pipefail
 
@@ -51,7 +55,7 @@ pause() {
   read -r -p "    $1 Press Enter to continue (Ctrl+C to abort)... " _
 }
 
-usage() { sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------------------
 # Arguments
@@ -99,11 +103,13 @@ for version in "$NODE_BACKEND" "$NODE_FRONTEND"; do
 done
 set -u
 
+# Dependencies are installed in a separate step below, so the containers are
+# started with the "-dev" target, which skips the update.
 if docker compose version >/dev/null 2>&1; then
-  MAKE_TARGET="jarvis-new"
+  MAKE_TARGET="jarvis-new-dev"
   ok "Using 'docker compose' (newer Docker version)"
 elif command -v docker-compose >/dev/null 2>&1; then
-  MAKE_TARGET="jarvis"
+  MAKE_TARGET="jarvis-dev"
   ok "Using 'docker-compose' (older Docker version)"
 else
   die "Neither 'docker compose' nor 'docker-compose' is available."
@@ -166,6 +172,20 @@ info "Make sure the following files are adjusted for local development:"
 info "  - frontend/config/default.env.js  → match frontend/config/default-local.env.js"
 info "  - frontend/package.json           → match frontend/package-local.json"
 pause "Adjust these files if you have not done so yet."
+
+# ---------------------------------------------------------------------------
+# Install dependencies with the Makefile
+# ---------------------------------------------------------------------------
+
+step "Installing backend dependencies (make update-backend)"
+info "Pulls '$GIT_BRANCH', switches to Node.js v$NODE_BACKEND, and runs a clean npm install."
+make update-backend || die "'make update-backend' failed. Fix the error above and re-run ./setup.sh."
+ok "Backend dependencies installed"
+
+step "Installing frontend dependencies (make update-frontend)"
+info "Pulls '$GIT_BRANCH', switches to Node.js v$NODE_FRONTEND, and runs a clean npm install."
+make update-frontend || die "'make update-frontend' failed. Fix the error above and re-run ./setup.sh."
+ok "Frontend dependencies installed"
 
 # ---------------------------------------------------------------------------
 # Step 8: Docker images
