@@ -191,10 +191,18 @@ resolve_conflicts() {
   resolve_port JARVIS_BACKEND_PORT "$DEFAULT_BACKEND_PORT" "Backend"
   resolve_port JARVIS_RABBITMQ_UI_PORT "$DEFAULT_RABBITMQ_UI_PORT" "RabbitMQ UI"
 
-  # The browser reaches the backend and the hot-reload WebSocket through the
-  # host ports, so the frontend config must follow any port change.
-  if [[ -f frontend/config/default.env.js ]] && ! grep -q "localhost:$JARVIS_BACKEND_PORT" frontend/config/default.env.js; then
-    warn "Set MS_JARVIS_API_URL in frontend/config/default.env.js to http://localhost:$JARVIS_BACKEND_PORT"
+  # The full setup configures the frontend in its own step and checks it there.
+  if [[ "$CHECK_ONLY" == true ]]; then
+    check_frontend_ports
+  fi
+}
+
+# The browser reaches the backend and the hot-reload WebSocket through the host
+# ports, so the frontend config must match them. Only warns, never changes files.
+check_frontend_ports() {
+  local env_file="frontend/config/default.env.js"
+  if [[ -f "$env_file" ]] && ! grep -q "MS_JARVIS_API_URL = 'http://localhost:$JARVIS_BACKEND_PORT';" "$env_file"; then
+    warn "Set MS_JARVIS_API_URL in the ENV_LOCAL block of $env_file to http://localhost:$JARVIS_BACKEND_PORT"
   fi
   if [[ -f frontend/vue.config.js ]] && ! grep -q "localhost:$JARVIS_FRONTEND_PORT" frontend/vue.config.js; then
     warn "Set webSocketURL in frontend/vue.config.js to ws://localhost:$JARVIS_FRONTEND_PORT/ws"
@@ -364,10 +372,55 @@ add_dev_server() {
 
 add_dev_server
 
-info "Make sure the following files are adjusted for local development:"
-info "  - frontend/config/default.env.js  → match frontend/config/default-local.env.js"
-info "  - frontend/package.json           → match frontend/package-local.json"
-pause "Adjust these files if you have not done so yet."
+# Points frontend/config/default.env.js at the local Docker backend:
+#   - const ENV = ENV_LOCAL;
+#   - MS_JARVIS_API_URL in the `if (ENV === 'local')` block → the backend's
+#     host port (the browser calls the API from outside Docker).
+# The UAT values in the `else` block are never changed.
+configure_frontend_env() {
+  local file="frontend/config/default.env.js" tmp url
+  url="http://localhost:$JARVIS_BACKEND_PORT"
+  if [[ ! -f "$file" ]]; then
+    warn "$file not found. Set ENV and MS_JARVIS_API_URL manually."
+    return
+  fi
+  if ! grep -qE "^const ENV = [A-Z_]+;" "$file" || ! grep -q "^if (ENV === 'local') {" "$file"; then
+    warn "Unexpected layout in $file. Set 'const ENV = ENV_LOCAL;' and MS_JARVIS_API_URL = '$url' manually."
+    return
+  fi
+  if grep -q "^const ENV = ENV_LOCAL;" "$file" &&
+     awk -v url="$url" '
+       /^if \(ENV === .local.\) \{/ { inside = 1; next }
+       inside && /^\}/ { inside = 0 }
+       inside && index($0, "MS_JARVIS_API_URL = '\''" url "'\'';") { found = 1 }
+       END { exit !found }' "$file"; then
+    ok "$file already uses ENV_LOCAL with MS_JARVIS_API_URL = $url"
+    return
+  fi
+  tmp="$(mktemp)"
+  awk -v url="$url" '
+    /^const ENV = [A-Z_]+;/ { print "const ENV = ENV_LOCAL;"; next }
+    /^if \(ENV === .local.\) \{/ { inside = 1; print; next }
+    inside && /^\}/ { inside = 0 }
+    inside && /^[[:space:]]*MS_JARVIS_API_URL = / {
+      match($0, /^[[:space:]]*/)
+      print substr($0, 1, RLENGTH) "MS_JARVIS_API_URL = '\''" url "'\'';"
+      next
+    }
+    { print }
+  ' "$file" > "$tmp"
+  # Overwrite in place to keep the file's permissions.
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+  ok "Set 'const ENV = ENV_LOCAL;' and MS_JARVIS_API_URL = '$url' in $file"
+  info "This is a local change for Docker. Do not commit it to jarvis-web."
+}
+
+configure_frontend_env
+check_frontend_ports
+
+info "Make sure frontend/package.json is adjusted to match frontend/package-local.json."
+pause "Adjust it if you have not done so yet."
 
 # ---------------------------------------------------------------------------
 # Install dependencies with the Makefile
