@@ -431,9 +431,47 @@ info "Pulls '$GIT_BRANCH', switches to Node.js v$NODE_BACKEND, and runs a clean 
 make update-backend || die "'make update-backend' failed. Fix the error above and re-run ./setup.sh."
 ok "Backend dependencies installed"
 
+# Local Docker edits in frontend/ (see the frontend step). They are stashed
+# before `git pull`, so an upstream change to these files cannot block the pull.
+FRONTEND_LOCAL_FILES=(config/default.env.js vue.config.js)
+FRONTEND_STASHED=false
+
+stash_frontend_edits() {
+  if git -C frontend diff --quiet HEAD -- "${FRONTEND_LOCAL_FILES[@]}"; then
+    return
+  fi
+  git -C frontend stash push --quiet -m "jarvis-dockerize setup: local Docker config" -- "${FRONTEND_LOCAL_FILES[@]}"
+  FRONTEND_STASHED=true
+  info "Stashed local edits to ${FRONTEND_LOCAL_FILES[*]} before pulling."
+}
+
+restore_frontend_edits() {
+  [[ "$FRONTEND_STASHED" == true ]] || return 0
+  FRONTEND_STASHED=false
+  if git -C frontend stash pop --quiet >/dev/null 2>&1; then
+    ok "Restored local edits to ${FRONTEND_LOCAL_FILES[*]}"
+    return
+  fi
+  # Upstream changed the same lines: take the new upstream files and apply the
+  # Docker settings again. The old edits stay in the stash for reference.
+  git -C frontend checkout --quiet HEAD -- "${FRONTEND_LOCAL_FILES[@]}"
+  warn "Upstream changes conflict with your local edits to ${FRONTEND_LOCAL_FILES[*]}, so they could not be reapplied."
+  info "Applying the Docker settings to the new upstream files instead."
+  add_dev_server
+  configure_frontend_env
+  warn "Your previous edits are kept in the frontend stash. Review them with:"
+  info "  git -C frontend stash show -p stash@{0}"
+  info "Drop the stash when you no longer need it: git -C frontend stash drop stash@{0}"
+}
+
 step "Installing frontend dependencies (make update-frontend)"
 info "Pulls '$GIT_BRANCH', switches to Node.js v$NODE_FRONTEND, and runs a clean npm install."
-make update-frontend || die "'make update-frontend' failed. Fix the error above and re-run ./setup.sh."
+stash_frontend_edits
+if ! make update-frontend; then
+  restore_frontend_edits
+  die "'make update-frontend' failed. Fix the error above and re-run ./setup.sh."
+fi
+restore_frontend_edits
 ok "Frontend dependencies installed"
 
 # ---------------------------------------------------------------------------
