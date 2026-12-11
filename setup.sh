@@ -268,6 +268,14 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Container name and port conflicts
+# ---------------------------------------------------------------------------
+
+# Runs early, so the frontend step below knows the final frontend port.
+step "Checking container names and ports for conflicts"
+resolve_conflicts
+
+# ---------------------------------------------------------------------------
 # Steps 3-4: Clone jarvis-api and jarvis-web into backend/ and frontend/
 # ---------------------------------------------------------------------------
 
@@ -314,11 +322,47 @@ step "Setting up the frontend"
 git -C frontend checkout --quiet "$GIT_BRANCH"
 ok "frontend/ is on branch '$GIT_BRANCH'"
 
-if [[ -f frontend/vue.config.js ]] && grep -q "devServer" frontend/vue.config.js; then
-  ok "frontend/vue.config.js already contains a devServer block"
-else
-  warn "frontend/vue.config.js has no devServer block. Hot reload will not work until you add it (see README step 7)."
-fi
+# Adds the devServer block from README step 7 to frontend/vue.config.js, right
+# after "module.exports = {". An existing devServer block is never changed.
+add_dev_server() {
+  local file="frontend/vue.config.js" tmp
+  if [[ ! -f "$file" ]]; then
+    warn "$file not found. Add the devServer block manually (see README step 7)."
+    return
+  fi
+  if grep -q "devServer" "$file"; then
+    ok "$file already contains a devServer block"
+    return
+  fi
+  if ! grep -q "^module\.exports = {" "$file"; then
+    warn "Could not find 'module.exports = {' in $file. Add the devServer block manually (see README step 7)."
+    return
+  fi
+  tmp="$(mktemp)"
+  awk -v port="$JARVIS_FRONTEND_PORT" '
+    { print }
+    !done && /^module\.exports = \{/ {
+      print "  devServer: {"
+      print "    host: '\''0.0.0.0'\'', // listen on all interfaces (required in Docker)"
+      print "    port: 8081,"
+      print "    hot: true, // enable HMR"
+      print "    liveReload: true, // reload on changes"
+      print "    client: {"
+      print "      webSocketURL: '\''ws://localhost:" port "/ws'\'',"
+      print "    },"
+      print "  },"
+      print ""
+      done = 1
+    }
+  ' "$file" > "$tmp"
+  # Overwrite in place to keep the file's permissions.
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+  ok "Added a devServer block to $file (hot reload via ws://localhost:$JARVIS_FRONTEND_PORT/ws)"
+  info "This is a local change for Docker. Do not commit it to jarvis-web."
+}
+
+add_dev_server
 
 info "Make sure the following files are adjusted for local development:"
 info "  - frontend/config/default.env.js  → match frontend/config/default-local.env.js"
@@ -348,13 +392,6 @@ for image in "${DOCKER_IMAGES[@]}"; do
   docker pull --quiet "$image" >/dev/null
   ok "$image"
 done
-
-# ---------------------------------------------------------------------------
-# Container name and port conflicts
-# ---------------------------------------------------------------------------
-
-step "Checking container names and ports for conflicts"
-resolve_conflicts
 
 # ---------------------------------------------------------------------------
 # Step 9: Start the containers
