@@ -419,9 +419,6 @@ configure_frontend_env() {
 configure_frontend_env
 check_frontend_ports
 
-info "Make sure frontend/package.json is adjusted to match frontend/package-local.json."
-pause "Adjust it if you have not done so yet."
-
 # ---------------------------------------------------------------------------
 # Install dependencies with the Makefile
 # ---------------------------------------------------------------------------
