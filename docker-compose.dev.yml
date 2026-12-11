@@ -11,9 +11,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    container_name: jarvis_backend
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_backend
     ports:
-      - "8990:8989"
+      - "${JARVIS_BACKEND_PORT:-8990}:8989"
     volumes:
       - ./backend:/app
       - /app/node_modules
@@ -34,7 +34,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    container_name: jarvis_worker_export_data
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_worker_export_data
     volumes:
       - ./backend:/usr/src/app
       - ./backend/node_modules:/usr/src/app/node_modules
@@ -56,7 +56,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    container_name: jarvis_task_trigger_schedule_job
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_task_trigger_schedule_job
     volumes:
       - ./backend:/usr/src/app
       - ./backend/node_modules:/usr/src/app/node_modules
@@ -78,9 +78,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
-    container_name: jarvis_frontend
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_frontend
     ports:
-      - "8083:8081"
+      - "${JARVIS_FRONTEND_PORT:-8083}:8081"
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -91,16 +91,16 @@ services:
 
   redis:
     image: redis:6
-    container_name: jarvis_redis
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_redis
     restart: unless-stopped
     networks:
       - internal-net
 
   rabbitmq:
     image: rabbitmq:3-management
-    container_name: jarvis_rabbitmq
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_rabbitmq
     ports:
-      - "15673:15672"
+      - "${JARVIS_RABBITMQ_UI_PORT:-15673}:15672"
     restart: unless-stopped
     networks:
       - internal-net

@@ -38,6 +38,8 @@ Use `make jarvis-dev` / `make jarvis-new-dev` during day-to-day development when
 
 RabbitMQ default credentials: `guest` / `guest`.
 
+These are the defaults. Container names (`${JARVIS_CONTAINER_PREFIX:-jarvis}_*`) and host ports (`JARVIS_FRONTEND_PORT`, `JARVIS_BACKEND_PORT`, `JARVIS_RABBITMQ_UI_PORT`) can be overridden in the git-ignored root `.env`. `./setup.sh --check-conflicts` detects clashes with other containers or processes and writes free values there.
+
 ## Docker Compose Services (`docker-compose.dev.yml`)
 
 | Service | Description |

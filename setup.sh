@@ -5,10 +5,16 @@
 # Usage:
 #   ./setup.sh               Run the full setup and start the containers
 #   ./setup.sh --no-start    Run the setup without starting the containers
+#   ./setup.sh --check-conflicts
+#                            Only check container names and ports for conflicts
 #   ./setup.sh --help        Show this help
 #
 # Dependencies are installed with the Makefile targets `update-backend` and
 # `update-frontend` (git pull, then a clean `npm install`).
+#
+# If a container name or host port in docker-compose.dev.yml is already used by
+# another container or process, a free one is chosen and saved to the local,
+# git-ignored .env file, which Docker Compose reads automatically.
 #
 # The script is safe to re-run: setup steps that are already done are skipped,
 # but dependencies are reinstalled on every run.
@@ -32,6 +38,17 @@ DOCKER_IMAGES=(
 )
 
 START_CONTAINERS=true
+CHECK_ONLY=false
+
+# Local overrides for docker-compose.dev.yml (git-ignored, never committed).
+ENV_FILE="$ROOT_DIR/.env"
+# Docker Compose names the project after this folder.
+COMPOSE_PROJECT="$(basename "$ROOT_DIR" | tr '[:upper:]' '[:lower:]')"
+CONTAINER_SUFFIXES="backend worker_export_data task_trigger_schedule_job frontend redis rabbitmq"
+DEFAULT_PREFIX="jarvis"
+DEFAULT_FRONTEND_PORT=8083
+DEFAULT_BACKEND_PORT=8990
+DEFAULT_RABBITMQ_UI_PORT=15673
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -55,7 +72,134 @@ pause() {
   read -r -p "    $1 Press Enter to continue (Ctrl+C to abort)... " _
 }
 
-usage() { sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# ---------------------------------------------------------------------------
+# Container name and port conflicts
+# ---------------------------------------------------------------------------
+
+# env_get KEY DEFAULT: reads KEY from .env, or prints DEFAULT.
+env_get() {
+  local value=""
+  if [[ -f "$ENV_FILE" ]]; then
+    value="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)"
+  fi
+  echo "${value:-$2}"
+}
+
+# env_set KEY VALUE: writes KEY=VALUE to .env, replacing any existing value.
+env_set() {
+  local tmp
+  tmp="$(mktemp)"
+  if [[ -f "$ENV_FILE" ]]; then
+    grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
+  fi
+  echo "$1=$2" >> "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+# Containers of other projects, one per line: "name|compose project|host ports".
+# Stopped containers are included, so starting them later will not clash.
+OTHER_CONTAINERS=""
+load_other_containers() {
+  local ids
+  ids="$(docker ps -aq)"
+  [[ -n "$ids" ]] || return 0
+  # shellcheck disable=SC2086
+  OTHER_CONTAINERS="$(docker inspect --format \
+    '{{.Name}}|{{index .Config.Labels "com.docker.compose.project"}}|{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' \
+    $ids | sed 's#^/##' | awk -F'|' -v p="$COMPOSE_PROJECT" '$2 != p')"
+}
+
+name_taken() {
+  echo "$OTHER_CONTAINERS" | awk -F'|' -v n="$1" '$1 == n { f = 1 } END { exit !f }'
+}
+
+prefix_free() {
+  local suffix
+  for suffix in $CONTAINER_SUFFIXES; do
+    if name_taken "${1}_${suffix}"; then return 1; fi
+  done
+  return 0
+}
+
+port_reserved() {
+  echo "$OTHER_CONTAINERS" | awk -F'|' -v p="$1" \
+    '{ n = split($3, a, " "); for (i = 1; i <= n; i++) if (a[i] == p) f = 1 } END { exit !f }'
+}
+
+port_listening() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  else
+    nc -z 127.0.0.1 "$1" >/dev/null 2>&1
+  fi
+}
+
+# Ports already chosen in this run, so two services never get the same port.
+CHOSEN_PORTS=" "
+
+# resolve_port KEY DEFAULT LABEL: keeps the configured port if it is free,
+# otherwise picks the next free one and saves it to .env.
+resolve_port() {
+  local key="$1" label="$3" port original
+  port="$(env_get "$key" "$2")"
+  original="$port"
+  while port_reserved "$port" || port_listening "$port" || [[ "$CHOSEN_PORTS" == *" $port "* ]]; do
+    port=$((port + 1))
+  done
+  CHOSEN_PORTS="$CHOSEN_PORTS$port "
+  if [[ "$port" != "$original" ]]; then
+    env_set "$key" "$port"
+    warn "$label port $original is already in use. Using $port instead (saved to .env)."
+  else
+    ok "$label port $port is free"
+  fi
+  printf -v "$key" '%s' "$port"
+}
+
+# Loads the effective names and ports, resolving conflicts when the stack is
+# not running. Sets JARVIS_CONTAINER_PREFIX and the JARVIS_*_PORT variables.
+resolve_conflicts() {
+  JARVIS_CONTAINER_PREFIX="$(env_get JARVIS_CONTAINER_PREFIX "$DEFAULT_PREFIX")"
+  JARVIS_FRONTEND_PORT="$(env_get JARVIS_FRONTEND_PORT "$DEFAULT_FRONTEND_PORT")"
+  JARVIS_BACKEND_PORT="$(env_get JARVIS_BACKEND_PORT "$DEFAULT_BACKEND_PORT")"
+  JARVIS_RABBITMQ_UI_PORT="$(env_get JARVIS_RABBITMQ_UI_PORT "$DEFAULT_RABBITMQ_UI_PORT")"
+
+  if [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT")" ]]; then
+    ok "This stack is already running, so its names and ports are in use by itself. Skipping the check."
+    return
+  fi
+
+  load_other_containers
+
+  local prefix="$JARVIS_CONTAINER_PREFIX" candidate n=2
+  if prefix_free "$prefix"; then
+    ok "Container names (${prefix}_*) are free"
+  else
+    candidate="${DEFAULT_PREFIX}_uat"
+    while ! prefix_free "$candidate"; do
+      candidate="${DEFAULT_PREFIX}_uat_$n"
+      n=$((n + 1))
+    done
+    env_set JARVIS_CONTAINER_PREFIX "$candidate"
+    warn "Container names ${prefix}_* are already used by another project. Using ${candidate}_* instead (saved to .env)."
+    JARVIS_CONTAINER_PREFIX="$candidate"
+  fi
+
+  resolve_port JARVIS_FRONTEND_PORT "$DEFAULT_FRONTEND_PORT" "Frontend"
+  resolve_port JARVIS_BACKEND_PORT "$DEFAULT_BACKEND_PORT" "Backend"
+  resolve_port JARVIS_RABBITMQ_UI_PORT "$DEFAULT_RABBITMQ_UI_PORT" "RabbitMQ UI"
+
+  # The browser reaches the backend and the hot-reload WebSocket through the
+  # host ports, so the frontend config must follow any port change.
+  if [[ -f frontend/config/default.env.js ]] && ! grep -q "localhost:$JARVIS_BACKEND_PORT" frontend/config/default.env.js; then
+    warn "Set MS_JARVIS_API_URL in frontend/config/default.env.js to http://localhost:$JARVIS_BACKEND_PORT"
+  fi
+  if [[ -f frontend/vue.config.js ]] && ! grep -q "localhost:$JARVIS_FRONTEND_PORT" frontend/vue.config.js; then
+    warn "Set webSocketURL in frontend/vue.config.js to ws://localhost:$JARVIS_FRONTEND_PORT/ws"
+  fi
+}
 
 # ---------------------------------------------------------------------------
 # Arguments
@@ -63,11 +207,19 @@ usage() { sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 for arg in "$@"; do
   case "$arg" in
-    --no-start) START_CONTAINERS=false ;;
-    -h|--help)  usage; exit 0 ;;
-    *)          usage; die "Unknown option: $arg" ;;
+    --no-start)        START_CONTAINERS=false ;;
+    --check-conflicts) CHECK_ONLY=true ;;
+    -h|--help)         usage; exit 0 ;;
+    *)                 usage; die "Unknown option: $arg" ;;
   esac
 done
+
+if [[ "$CHECK_ONLY" == true ]]; then
+  step "Checking container names and ports for conflicts"
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
+  resolve_conflicts
+  exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # Step 1: Prerequisites
@@ -198,6 +350,13 @@ for image in "${DOCKER_IMAGES[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
+# Container name and port conflicts
+# ---------------------------------------------------------------------------
+
+step "Checking container names and ports for conflicts"
+resolve_conflicts
+
+# ---------------------------------------------------------------------------
 # Step 9: Start the containers
 # ---------------------------------------------------------------------------
 
@@ -208,7 +367,7 @@ if [[ "$START_CONTAINERS" == false ]]; then
 fi
 
 step "Starting the containers (make $MAKE_TARGET)"
-info "Frontend → http://localhost:8083"
-info "Backend  → http://localhost:8990"
-info "RabbitMQ → http://localhost:15673 (guest / guest)"
+info "Frontend → http://localhost:$JARVIS_FRONTEND_PORT"
+info "Backend  → http://localhost:$JARVIS_BACKEND_PORT"
+info "RabbitMQ → http://localhost:$JARVIS_RABBITMQ_UI_PORT (guest / guest)"
 exec make "$MAKE_TARGET"
