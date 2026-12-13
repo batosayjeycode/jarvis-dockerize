@@ -16,7 +16,6 @@ services:
       - "${JARVIS_BACKEND_PORT:-8990}:8989"
     volumes:
       - ./backend:/app
-      - /app/node_modules
     mem_limit: 520m
     mem_reservation: 400m
     environment:
@@ -83,7 +82,6 @@ services:
       - "${JARVIS_FRONTEND_PORT:-8083}:8081"
     volumes:
       - ./frontend:/app
-      - /app/node_modules
     depends_on:
       - backend
     networks:

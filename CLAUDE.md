@@ -27,6 +27,16 @@ make jarvis-new-dev  # new Docker CLI
 
 Use `make jarvis-dev` / `make jarvis-new-dev` during day-to-day development when dependencies haven't changed.
 
+Dependency changes need no rebuild: `node_modules` is installed on the host and bind-mounted into every container (no anonymous `node_modules` volumes). Install on the host with the right Node.js version, then restart only the affected running containers:
+
+```bash
+make deps-backend                          # npm install, then restart backend + workers
+make deps-backend ARGS="install lodash"    # add or upgrade a library (also: ARGS="uninstall lodash")
+make deps-frontend [ARGS="..."]            # same for the frontend
+make update-sociolla-core                  # update sociolla-core and metric-collector to their latest commit
+make restart-backend / restart-frontend    # restart only
+```
+
 ## Service Ports
 
 | Service | Host port | Container port |

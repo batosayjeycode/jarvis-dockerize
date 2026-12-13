@@ -1,8 +1,8 @@
 FROM node:16.14.2-alpine
 
 WORKDIR /app
-COPY package*.json ./
-COPY node_modules ./node_modules
+# Source code and node_modules are bind-mounted from the host by
+# docker-compose.dev.yml, so dependency changes need no rebuild.
 
 EXPOSE 8081
 CMD ["npm", "run", "serve"]

@@ -78,6 +78,24 @@ Access:
 
 ---
 
+## 📦 Dependency Changes
+
+`node_modules` is installed on the host and bind-mounted into every container, so dependency changes need no rebuild and no restart of the whole environment. Install on the host, then restart only the affected containers. The commands below do both: they use the correct Node.js version, and they restart only the containers that are running.
+
+| Task                                         | Command                                     |
+| -------------------------------------------- | ------------------------------------------- |
+| Install after `package.json` changed (e.g. after a pull) | `make deps-backend` / `make deps-frontend`  |
+| Add or upgrade a library                     | `make deps-backend ARGS="install lodash"`   |
+| Remove a library                             | `make deps-backend ARGS="uninstall lodash"` |
+| Update `sociolla-core` and `metric-collector` to their latest commit | `make update-sociolla-core`                 |
+| Restart only (after running `npm` yourself)  | `make restart-backend` / `make restart-frontend` |
+
+`ARGS` works the same way with `make deps-frontend`. Backend changes restart `backend`, `worker-export-data`, and `task-trigger-schedule-job`; frontend changes restart `frontend`.
+
+> Note: Because the host's `node_modules` is used inside the Linux containers, a dependency with native (compiled) code built on macOS will not work in the containers. The current dependencies have none.
+
+---
+
 ## 🛠 Logs & Debugging
 
 Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:15673)
