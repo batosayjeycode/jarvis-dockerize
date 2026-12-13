@@ -94,5 +94,12 @@ restart-backend:
 restart-frontend:
 	$(call restart_running,$(FRONTEND_SERVICES))
 
+# Removes the old anonymous node_modules volumes of backend and frontend (from
+# before node_modules was bind-mounted). Run it before the first start after
+# updating; the two containers are recreated on the next start.
+clean-old-volumes:
+	./setup.sh --clean-old-volumes
+
 .PHONY: update-backend update-frontend jarvis jarvis-dev jarvis-new jarvis-new-dev \
-	deps-backend deps-frontend update-sociolla-core restart-backend restart-frontend
+	deps-backend deps-frontend update-sociolla-core restart-backend restart-frontend \
+	clean-old-volumes

@@ -7,6 +7,8 @@
 #   ./setup.sh --no-start    Run the setup without starting the containers
 #   ./setup.sh --check-conflicts
 #                            Only check container names and ports for conflicts
+#   ./setup.sh --clean-old-volumes
+#                            Only remove old node_modules volumes (also: make clean-old-volumes)
 #   ./setup.sh --help        Show this help
 #
 # Dependencies are installed with the Makefile targets `update-backend` and
@@ -72,7 +74,7 @@ pause() {
   read -r -p "    $1 Press Enter to continue (Ctrl+C to abort)... " _
 }
 
-usage() { sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------------------
 # Container name and port conflicts
@@ -210,15 +212,59 @@ check_frontend_ports() {
 }
 
 # ---------------------------------------------------------------------------
+# Old node_modules volumes
+# ---------------------------------------------------------------------------
+
+# Older versions of docker-compose.dev.yml gave backend and frontend an
+# anonymous volume at /app/node_modules. node_modules is now bind-mounted from
+# the host, so those volumes are unused. Anonymous volumes carry no project
+# label, so they can only be identified safely through the containers that
+# still use them: remove those containers (they are recreated on the next
+# start) and then the volumes.
+remove_old_node_modules_volumes() {
+  local containers="" volumes="" id vol service
+  for service in backend frontend; do
+    for id in $(docker ps -aq \
+        --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+        --filter "label=com.docker.compose.service=$service"); do
+      vol="$(docker inspect -f '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/app/node_modules")}}{{.Name}}{{end}}{{end}}' "$id")"
+      if [[ -n "$vol" ]]; then
+        containers="$containers $id"
+        volumes="$volumes $vol"
+      fi
+    done
+  done
+
+  if [[ -z "$volumes" ]]; then
+    ok "No old node_modules volumes found"
+    return
+  fi
+
+  info "Removing the old backend/frontend containers that still use them (they are recreated on the next start)..."
+  # shellcheck disable=SC2086
+  docker rm -f $containers >/dev/null
+  for vol in $volumes; do
+    if docker volume rm "$vol" >/dev/null 2>&1; then
+      ok "Removed old volume ${vol:0:12}"
+    else
+      warn "Could not remove volume ${vol:0:12}. Remove it later with: docker volume rm $vol"
+    fi
+  done
+}
+
+# ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
 
+CLEAN_ONLY=false
+
 for arg in "$@"; do
   case "$arg" in
-    --no-start)        START_CONTAINERS=false ;;
-    --check-conflicts) CHECK_ONLY=true ;;
-    -h|--help)         usage; exit 0 ;;
-    *)                 usage; die "Unknown option: $arg" ;;
+    --no-start)          START_CONTAINERS=false ;;
+    --check-conflicts)   CHECK_ONLY=true ;;
+    --clean-old-volumes) CLEAN_ONLY=true ;;
+    -h|--help)           usage; exit 0 ;;
+    *)                   usage; die "Unknown option: $arg" ;;
   esac
 done
 
@@ -226,6 +272,13 @@ if [[ "$CHECK_ONLY" == true ]]; then
   step "Checking container names and ports for conflicts"
   docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
   resolve_conflicts
+  exit 0
+fi
+
+if [[ "$CLEAN_ONLY" == true ]]; then
+  step "Removing old node_modules volumes"
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
+  remove_old_node_modules_volumes
   exit 0
 fi
 
@@ -484,43 +537,6 @@ done
 # ---------------------------------------------------------------------------
 # Old node_modules volumes
 # ---------------------------------------------------------------------------
-
-# Older versions of docker-compose.dev.yml gave backend and frontend an
-# anonymous volume at /app/node_modules. node_modules is now bind-mounted from
-# the host, so those volumes are unused. Anonymous volumes carry no project
-# label, so they can only be identified safely through the containers that
-# still use them: remove those containers (the start step recreates them) and
-# then the volumes.
-remove_old_node_modules_volumes() {
-  local containers="" volumes="" id vol service
-  for service in backend frontend; do
-    for id in $(docker ps -aq \
-        --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
-        --filter "label=com.docker.compose.service=$service"); do
-      vol="$(docker inspect -f '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/app/node_modules")}}{{.Name}}{{end}}{{end}}' "$id")"
-      if [[ -n "$vol" ]]; then
-        containers="$containers $id"
-        volumes="$volumes $vol"
-      fi
-    done
-  done
-
-  if [[ -z "$volumes" ]]; then
-    ok "No old node_modules volumes found"
-    return
-  fi
-
-  info "Removing the old backend/frontend containers that still use them (they are recreated on start)..."
-  # shellcheck disable=SC2086
-  docker rm -f $containers >/dev/null
-  for vol in $volumes; do
-    if docker volume rm "$vol" >/dev/null 2>&1; then
-      ok "Removed old volume ${vol:0:12}"
-    else
-      warn "Could not remove volume ${vol:0:12}. Remove it later with: docker volume rm $vol"
-    fi
-  done
-}
 
 step "Removing old node_modules volumes"
 remove_old_node_modules_volumes

@@ -35,6 +35,7 @@ make deps-backend ARGS="install lodash"    # add or upgrade a library (also: ARG
 make deps-frontend [ARGS="..."]            # same for the frontend
 make update-sociolla-core                  # update sociolla-core and metric-collector to their latest commit
 make restart-backend / restart-frontend    # restart only
+make clean-old-volumes                     # one-time: remove old anonymous node_modules volumes (run before the first start after updating)
 ```
 
 ## Service Ports
