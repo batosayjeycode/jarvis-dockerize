@@ -482,6 +482,50 @@ for image in "${DOCKER_IMAGES[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
+# Old node_modules volumes
+# ---------------------------------------------------------------------------
+
+# Older versions of docker-compose.dev.yml gave backend and frontend an
+# anonymous volume at /app/node_modules. node_modules is now bind-mounted from
+# the host, so those volumes are unused. Anonymous volumes carry no project
+# label, so they can only be identified safely through the containers that
+# still use them: remove those containers (the start step recreates them) and
+# then the volumes.
+remove_old_node_modules_volumes() {
+  local containers="" volumes="" id vol service
+  for service in backend frontend; do
+    for id in $(docker ps -aq \
+        --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+        --filter "label=com.docker.compose.service=$service"); do
+      vol="$(docker inspect -f '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/app/node_modules")}}{{.Name}}{{end}}{{end}}' "$id")"
+      if [[ -n "$vol" ]]; then
+        containers="$containers $id"
+        volumes="$volumes $vol"
+      fi
+    done
+  done
+
+  if [[ -z "$volumes" ]]; then
+    ok "No old node_modules volumes found"
+    return
+  fi
+
+  info "Removing the old backend/frontend containers that still use them (they are recreated on start)..."
+  # shellcheck disable=SC2086
+  docker rm -f $containers >/dev/null
+  for vol in $volumes; do
+    if docker volume rm "$vol" >/dev/null 2>&1; then
+      ok "Removed old volume ${vol:0:12}"
+    else
+      warn "Could not remove volume ${vol:0:12}. Remove it later with: docker volume rm $vol"
+    fi
+  done
+}
+
+step "Removing old node_modules volumes"
+remove_old_node_modules_volumes
+
+# ---------------------------------------------------------------------------
 # Step 9: Start the containers
 # ---------------------------------------------------------------------------
 

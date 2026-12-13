@@ -45,6 +45,8 @@ It pauses for the one step that must be done manually: creating `backend/.env`. 
 
 Before starting the containers, the script checks whether the container names or host ports in `docker-compose.dev.yml` are already used by another container or process. If they are, it picks free ones and saves them to a local `.env` file in the root folder, which Docker Compose reads automatically. This file is git-ignored, so the change only affects your machine. To run only this check, use `./setup.sh --check-conflicts`. If the backend port changes, the script updates `MS_JARVIS_API_URL` to match. If the frontend port changes and `frontend/vue.config.js` already has a `devServer` block, update its `webSocketURL` manually; the script tells you when this is needed. The script is safe to re-run, because steps that are already done are skipped.
 
+If you set up the project before `node_modules` was bind-mounted from the host, the script also removes the old anonymous `node_modules` volumes of the `backend` and `frontend` containers. It removes those two containers first (they are recreated when the stack starts). Redis and RabbitMQ data are not affected.
+
 ---
 
 ## 🐳 Docker Compose
