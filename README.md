@@ -154,7 +154,7 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 3. Run:
 
    ```bash
-   git clone git@bitbucket.org:Sociolla/jarvis-api.git backend-temp
+   git clone git@ssh.bitbucket.org:Sociolla/jarvis-api.git backend-temp
    rsync -av backend-temp/ backend/
    rm -rf backend-temp
    ```
@@ -164,7 +164,7 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 4. Run:
 
    ```bash
-   git clone git@bitbucket.org:Sociolla/jarvis-web.git frontend-temp
+   git clone git@ssh.bitbucket.org:Sociolla/jarvis-web.git frontend-temp
    rsync -av frontend-temp/ frontend/
    rm -rf frontend-temp
    ```

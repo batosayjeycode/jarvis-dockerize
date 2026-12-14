@@ -29,8 +29,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-BACKEND_REPO="git@bitbucket.org:Sociolla/jarvis-api.git"
-FRONTEND_REPO="git@bitbucket.org:Sociolla/jarvis-web.git"
+BACKEND_REPO="git@ssh.bitbucket.org:Sociolla/jarvis-api.git"
+FRONTEND_REPO="git@ssh.bitbucket.org:Sociolla/jarvis-web.git"
 GIT_BRANCH="${GIT_BRANCH:-uat}"
 # Must match NODE_BACKEND / NODE_FRONTEND in the Makefile and the Dockerfiles.
 NODE_BACKEND="22.23.4"
