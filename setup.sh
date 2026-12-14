@@ -1,0 +1,440 @@
+#!/usr/bin/env bash
+#
+# Automates the "Rekomendasi Workflow" steps in README.md for the Sanctum stack.
+#
+# Usage:
+#   ./setup.sh                    Run the full setup and start the containers
+#   ./setup.sh --no-start         Run the setup without starting the containers
+#   ./setup.sh --check-conflicts  Only check container names and ports for conflicts
+#   ./setup.sh --help             Show this help
+#
+# Repos are cloned into backend/ (sanctum-api, uat), frontend/ (sanctum-web,
+# uat) and workers/ (workers, master). Dependencies are installed with the
+# Makefile targets update-backend, update-frontend and update-workers-master.
+#
+# Local edits made for Docker (frontend config, workers send-email) are stashed
+# around `git pull` and applied again afterwards. Never commit them upstream.
+#
+# The script is safe to re-run: setup steps that are already done are skipped,
+# but dependencies are reinstalled on every run.
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+BACKEND_REPO="git@bitbucket.org:Sociolla/sanctum-api.git"
+FRONTEND_REPO="git@bitbucket.org:Sociolla/sanctum-web.git"
+WORKERS_REPO="git@bitbucket.org:Sociolla/workers.git"
+BACKEND_BRANCH="uat"
+FRONTEND_BRANCH="uat"
+WORKERS_BRANCH="master"
+
+# Must match NODE_BACKEND / NODE_FRONTEND in the Makefile and the Dockerfiles.
+NODE_BACKEND="22.23.4"
+NODE_FRONTEND="16.14.2"
+DOCKER_IMAGES=(
+  "redis:6"
+  "rabbitmq:3-management"
+  "node:${NODE_FRONTEND}-alpine"
+  "node:${NODE_BACKEND}-alpine"
+)
+
+# Must match docker-compose.dev.yml.
+CONTAINER_NAMES="sanctum_backend sanctum_worker_export_data sanctum_worker_send_email sanctum_frontend sanctum_redis sanctum_rabbitmq"
+FRONTEND_PORT=8084
+BACKEND_PORT=7002
+RABBITMQ_UI_PORT=15674
+
+# Files edited locally for Docker, relative to their repo.
+FRONTEND_LOCAL_FILES=(config/default.env.js config/web.env.js package.json .dockerignore)
+WORKERS_LOCAL_FILES=(send-email/index.js)
+
+START_CONTAINERS=true
+CHECK_ONLY=false
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+if [[ -t 1 ]]; then
+  BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
+else
+  BOLD=""; GREEN=""; YELLOW=""; RED=""; RESET=""
+fi
+
+step()  { echo; echo "${BOLD}==> $*${RESET}"; }
+info()  { echo "    $*"; }
+ok()    { echo "    ${GREEN}✔ $*${RESET}"; }
+warn()  { echo "    ${YELLOW}! $*${RESET}"; }
+die()   { echo "${RED}✘ $*${RESET}" >&2; exit 1; }
+
+# Waits for the user to finish a manual step. Fails in non-interactive shells.
+pause() {
+  [[ -t 0 ]] || die "Manual step required, but no terminal is attached: $1"
+  read -r -p "    $1 Press Enter to continue (Ctrl+C to abort)... " _
+}
+
+# confirm QUESTION: returns 0 on y/Y. Defaults to no.
+confirm() {
+  [[ -t 0 ]] || return 1
+  local answer
+  read -r -p "    $1 [y/N] " answer
+  [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
+}
+
+usage() { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Overwrites a file in place, keeping its permissions.
+replace_file() { cat "$2" > "$1"; rm -f "$2"; }
+
+# ---------------------------------------------------------------------------
+# Container name and port conflicts
+# ---------------------------------------------------------------------------
+
+COMPOSE_PROJECT="$(basename "$ROOT_DIR" | tr '[:upper:]' '[:lower:]')"
+
+port_listening() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  else
+    nc -z 127.0.0.1 "$1" >/dev/null 2>&1
+  fi
+}
+
+# Warns about names and ports used by other containers or processes. The names
+# and ports are fixed in docker-compose.dev.yml, so they are not changed here.
+# Returns 1 if a conflict was found.
+check_conflicts() {
+  if [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT")" ]]; then
+    ok "This stack is already running, so its names and ports are in use by itself. Skipping the check."
+    return 0
+  fi
+
+  local conflict=0 name project port label
+  for name in $CONTAINER_NAMES; do
+    project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$name" 2>/dev/null)" || continue
+    if [[ "$project" != "$COMPOSE_PROJECT" ]]; then
+      warn "Container name '$name' is used by another project (${project:-not Compose}). Remove it with: docker rm -f $name"
+      conflict=1
+    fi
+  done
+  [[ $conflict -eq 0 ]] && ok "Container names (sanctum_*) are free"
+
+  for entry in "Frontend:$FRONTEND_PORT" "Backend:$BACKEND_PORT" "RabbitMQ UI:$RABBITMQ_UI_PORT"; do
+    label="${entry%%:*}"; port="${entry##*:}"
+    if port_listening "$port"; then
+      warn "$label port $port is already in use. Stop what uses it, or change the port in docker-compose.dev.yml."
+      conflict=1
+    else
+      ok "$label port $port is free"
+    fi
+  done
+  return $conflict
+}
+
+# ---------------------------------------------------------------------------
+# Arguments
+# ---------------------------------------------------------------------------
+
+for arg in "$@"; do
+  case "$arg" in
+    --no-start)        START_CONTAINERS=false ;;
+    --check-conflicts) CHECK_ONLY=true ;;
+    -h|--help)         usage; exit 0 ;;
+    *)                 usage; die "Unknown option: $arg" ;;
+  esac
+done
+
+if [[ "$CHECK_ONLY" == true ]]; then
+  step "Checking container names and ports for conflicts"
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
+  check_conflicts || exit 1
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# README step 1: Prerequisites (Node.js via NVM, Docker, Git)
+# ---------------------------------------------------------------------------
+
+step "Checking prerequisites"
+
+for cmd in git docker rsync make; do
+  command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' is not installed."
+  ok "$cmd found"
+done
+
+docker info >/dev/null 2>&1 || die "Docker is installed but not running. Start Docker and try again."
+ok "Docker daemon is running"
+
+# The Makefile sources ~/.nvm/nvm.sh directly.
+export NVM_DIR="$HOME/.nvm"
+[[ -s "$NVM_DIR/nvm.sh" ]] || die "NVM not found at $NVM_DIR/nvm.sh. Install NVM first."
+# nvm.sh is not compatible with `set -u`.
+set +u
+# shellcheck source=/dev/null
+source "$NVM_DIR/nvm.sh"
+ok "NVM $(nvm --version) found"
+
+for version in "$NODE_BACKEND" "$NODE_FRONTEND"; do
+  if nvm ls "$version" >/dev/null 2>&1; then
+    ok "Node.js v$version is installed"
+  else
+    info "Installing Node.js v$version..."
+    nvm install "$version" >/dev/null
+    ok "Node.js v$version installed"
+  fi
+done
+set -u
+
+# Dependencies are installed in a separate step below, so the containers are
+# started with the "-dev" target, which skips the update.
+if docker compose version >/dev/null 2>&1; then
+  MAKE_TARGET="sanctum-new-dev"
+  ok "Using 'docker compose' (newer Docker version)"
+elif command -v docker-compose >/dev/null 2>&1; then
+  MAKE_TARGET="sanctum-dev"
+  ok "Using 'docker-compose' (older Docker version)"
+else
+  die "Neither 'docker compose' nor 'docker-compose' is available."
+fi
+
+step "Checking container names and ports for conflicts"
+if ! check_conflicts; then
+  confirm "Conflicts found. Continue anyway?" || die "Resolve the conflicts above and re-run ./setup.sh."
+fi
+
+# ---------------------------------------------------------------------------
+# README steps 3-5: Clone sanctum-api, sanctum-web and workers
+# ---------------------------------------------------------------------------
+
+# Clones into a temp folder, then rsyncs over the harness files already in the
+# target folder (same as `git clone ... X-temp && rsync -av X-temp/ X/`).
+clone_into() {
+  local repo="$1" target="$2" tmp
+  if [[ -d "$target/.git" ]]; then
+    ok "$target/ is already a Git repository, skipping clone"
+    return
+  fi
+  tmp="$(mktemp -d)"
+  info "Cloning $repo..."
+  git clone --quiet "$repo" "$tmp/repo" || { rm -rf "$tmp"; die "Could not clone $repo. Check your Bitbucket SSH access."; }
+  rsync -a "$tmp/repo/" "$target/"
+  rm -rf "$tmp"
+  ok "Cloned $repo into $target/"
+}
+
+step "Cloning application repositories"
+clone_into "$BACKEND_REPO" backend
+clone_into "$FRONTEND_REPO" frontend
+clone_into "$WORKERS_REPO" workers
+
+# ---------------------------------------------------------------------------
+# Install dependencies with the Makefile (git checkout + pull + npm install)
+# ---------------------------------------------------------------------------
+
+# stash_local REPO FILES...: stashes local edits to FILES so `git pull` cannot
+# be blocked by them. Sets STASHED_<repo>=true when something was stashed.
+stash_local() {
+  local repo="$1"; shift
+  local existing=() f
+  for f in "$@"; do
+    git -C "$repo" ls-files --error-unmatch "$f" >/dev/null 2>&1 && existing+=("$f")
+  done
+  [[ ${#existing[@]} -gt 0 ]] || return 0
+  if git -C "$repo" diff --quiet HEAD -- "${existing[@]}"; then
+    return 0
+  fi
+  git -C "$repo" stash push --quiet -m "sanctum setup: local Docker config" -- "${existing[@]}"
+  printf -v "STASHED_$repo" '%s' true
+  info "Stashed local edits in $repo/ before pulling."
+}
+
+# restore_local REPO FILES...: pops the stash. If upstream changed the same
+# lines, keeps the upstream files; the config step below applies the local
+# settings again, and the old edits stay in the stash for reference.
+restore_local() {
+  local repo="$1"; shift
+  local var="STASHED_$repo"
+  [[ "${!var:-false}" == true ]] || return 0
+  printf -v "$var" '%s' false
+  if git -C "$repo" stash pop --quiet >/dev/null 2>&1; then
+    ok "Restored local edits in $repo/"
+    return
+  fi
+  git -C "$repo" checkout --quiet HEAD -- "$@" 2>/dev/null || true
+  warn "Upstream changes conflict with your local edits in $repo/, so they were not reapplied."
+  info "The local settings are applied again below. Your old edits are in: git -C $repo stash show -p stash@{0}"
+}
+
+run_update() {
+  local target="$1" repo="$2"; shift 2
+  step "Updating $repo/ (make $target)"
+  stash_local "$repo" "$@"
+  if ! make "$target"; then
+    restore_local "$repo" "$@"
+    die "'make $target' failed. Fix the error above and re-run ./setup.sh."
+  fi
+  restore_local "$repo" "$@"
+  ok "$repo/ is up to date"
+}
+
+run_update update-backend backend
+run_update update-frontend frontend "${FRONTEND_LOCAL_FILES[@]}"
+run_update update-workers-master workers "${WORKERS_LOCAL_FILES[@]}"
+
+for entry in "backend:$BACKEND_BRANCH" "frontend:$FRONTEND_BRANCH" "workers:$WORKERS_BRANCH"; do
+  repo="${entry%%:*}"; branch="${entry##*:}"
+  current="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
+  [[ "$current" == "$branch" ]] || die "$repo/ is on '$current', expected '$branch'."
+done
+
+# ---------------------------------------------------------------------------
+# README step 7: backend/.env
+# ---------------------------------------------------------------------------
+
+step "Setting up the backend"
+ok "backend/ is on branch '$BACKEND_BRANCH'"
+
+while [[ ! -f backend/.env ]]; do
+  warn "backend/.env is missing."
+  info "Create it by copying the UAT .env, then adjust its values to match backend/.env-local."
+  pause "Create backend/.env now."
+done
+ok "backend/.env exists (check its values against backend/.env-local)"
+
+# ---------------------------------------------------------------------------
+# README step 8: frontend config
+# ---------------------------------------------------------------------------
+
+step "Setting up the frontend"
+ok "frontend/ is on branch '$FRONTEND_BRANCH'"
+
+# frontend/config/default.env.js: `const ENV = ENV_LOCAL;` and the local
+# backend URL in the `if (ENV === "local")` block (see default-local.env.js).
+configure_default_env() {
+  local file="frontend/config/default.env.js" url="http://localhost:$BACKEND_PORT" tmp
+  if [[ ! -f "$file" ]]; then
+    warn "$file not found. Apply frontend/config/default-local.env.js manually."
+    return
+  fi
+  if ! grep -qE "^const ENV = [A-Z_]+;" "$file" || ! grep -qE "^if \(ENV === ['\"]local['\"]\) \{" "$file"; then
+    warn "Unexpected layout in $file. Apply frontend/config/default-local.env.js manually."
+    return
+  fi
+  tmp="$(mktemp)"
+  awk -v url="$url" '
+    /^const ENV = [A-Z_]+;/ { print "const ENV = ENV_LOCAL;"; next }
+    /^if \(ENV === .local.\) \{/ { inside = 1; print; next }
+    inside && /^\}/ { inside = 0 }
+    inside && /^[[:space:]]*MS_SANCTUM_API_URL = / {
+      match($0, /^[[:space:]]*/)
+      print substr($0, 1, RLENGTH) "MS_SANCTUM_API_URL = `" url "`;"
+      next
+    }
+    { print }
+  ' "$file" > "$tmp"
+  if cmp -s "$tmp" "$file"; then
+    rm -f "$tmp"
+    ok "$file already uses ENV_LOCAL with MS_SANCTUM_API_URL = $url"
+  else
+    replace_file "$file" "$tmp"
+    ok "Set 'const ENV = ENV_LOCAL;' and MS_SANCTUM_API_URL = $url in $file"
+  fi
+}
+
+# frontend/.dockerignore: package.json and package-lock.json must not be
+# ignored, because Dockerfile.dev copies them (see .dockerignore-local).
+configure_dockerignore() {
+  local file="frontend/.dockerignore" tmp
+  if [[ ! -f "$file" ]]; then
+    ok "$file not found, nothing to adjust"
+    return
+  fi
+  if ! grep -qxE "/?package(-lock)?\.json" "$file"; then
+    ok "$file does not ignore package.json / package-lock.json"
+    return
+  fi
+  tmp="$(mktemp)"
+  grep -vxE "/?package(-lock)?\.json" "$file" > "$tmp" || true
+  replace_file "$file" "$tmp"
+  ok "Removed package.json and package-lock.json from $file"
+}
+
+configure_default_env
+configure_dockerignore
+
+# web.env.js and package.json have no fixed layout to edit safely, so they are
+# left to the user, as the README describes.
+info "Check these files by hand (README step 8):"
+info "  frontend/config/web.env.js  ← frontend/config/web-local.env.js"
+info "  frontend/package.json       ← frontend/package-local.json"
+pause "Adjust them now if needed."
+
+# ---------------------------------------------------------------------------
+# README step 9: workers send-email (read-only Mongo on master)
+# ---------------------------------------------------------------------------
+
+step "Setting up the workers"
+ok "workers/ is on branch '$WORKERS_BRANCH'"
+
+while [[ ! -f workers/.env ]]; do
+  warn "workers/.env is missing."
+  info "Create it by copying the UAT .env, then adjust its values to match workers/.env-local."
+  pause "Create workers/.env now."
+done
+ok "workers/.env exists (check its values against workers/.env-local)"
+
+# On master the local Mongo access is read-only, so every Mongo write in
+# send-email/index.js must be commented out (see index-local-prod.js).
+configure_send_email() {
+  local file="workers/send-email/index.js" ref="workers/send-email/index-local-prod.js"
+  local writes='\.(insertOne|insertMany|updateOne|updateMany|replaceOne|findOneAndUpdate|deleteOne|deleteMany)\('
+  if [[ ! -f "$file" ]]; then
+    warn "$file not found."
+    return
+  fi
+  if ! grep -vE '^[[:space:]]*//' "$file" | grep -qE "$writes"; then
+    ok "$file has no active Mongo writes"
+    return
+  fi
+  warn "$file still has active Mongo insert/update calls, which fail on the read-only Mongo."
+  if confirm "Replace it with $ref? (the current file is saved as index.js.orig)"; then
+    cp "$file" "$file.orig"
+    cp "$ref" "$file"
+    ok "Replaced $file with $ref"
+  else
+    info "Comment out the Mongo insert/update calls in $file, using $ref as reference."
+    pause "Edit $file now."
+  fi
+}
+
+configure_send_email
+info "These are local changes for Docker. Do not commit them to sanctum-web or workers."
+
+# ---------------------------------------------------------------------------
+# README step 10: Docker images
+# ---------------------------------------------------------------------------
+
+step "Pulling Docker images"
+for image in "${DOCKER_IMAGES[@]}"; do
+  docker pull --quiet "$image" >/dev/null
+  ok "$image"
+done
+
+# ---------------------------------------------------------------------------
+# README step 11: Start the containers
+# ---------------------------------------------------------------------------
+
+if [[ "$START_CONTAINERS" == false ]]; then
+  step "Setup complete"
+  info "Start the containers with: make $MAKE_TARGET"
+  exit 0
+fi
+
+step "Starting the containers (make $MAKE_TARGET)"
+info "Frontend → http://localhost:$FRONTEND_PORT"
+info "Backend  → http://localhost:$BACKEND_PORT"
+info "RabbitMQ → http://localhost:$RABBITMQ_UI_PORT (guest / guest)"
+info "After switching branches in backend/, restart the worker containers too."
+exec make "$MAKE_TARGET"

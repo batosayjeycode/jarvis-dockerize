@@ -15,29 +15,26 @@ Each subfolder has its **own `.git`** (they show as untracked in the root repo).
 ## Commands
 
 ```bash
-make uat          # pull latest uat/master into each service, reinstall deps, then docker-compose up --build
-make uat-dev      # docker-compose up --build only, no branch pull (use while iterating locally)
-make uat-new      # same as uat but with `docker compose` (v2 CLI)
-make uat-new-dev  # same as uat-dev but with `docker compose` (v2 CLI)
+./setup.sh             # first-time setup: clone the 3 repos, install deps, apply local overrides, start the stack (--no-start, --check-conflicts)
+make sanctum           # pull latest uat/master into each service, reinstall deps, then docker-compose up --build
+make sanctum-dev       # docker-compose up --build only, no branch pull (use while iterating locally)
+make sanctum-new       # same as sanctum but with `docker compose` (v2 CLI)
+make sanctum-new-dev   # same as sanctum-dev but with `docker compose` (v2 CLI)
 ```
 
-`make uat`/`make uat-new` run `update-backend-uat`, `update-frontend-uat`, `update-workers-master`: these `git checkout` + `git pull` each subfolder onto its tracked branch, and for backend/workers `nvm use 22.15.1`, delete `node_modules` (backend also deletes `package-lock.json`), then `npm install` plus `sociolla-core` and `metric-collector`. This switches you off any feature branch and rewrites lockfiles — prefer `make uat-dev` when you have local work. Requires `~/.nvm/nvm.sh`.
-
-The README's `make master` / `make master-new` targets and its ports (8084/7002/15674) are stale — they don't exist in the `Makefile`/compose file.
-
-The `/jira-prep <JIRA_ID|URL>` project command (`.claude/commands/jira-prep.md`) checks out `uat`, pulls, and creates/switches to `users/andy/<JIRA_ID>-uat` in both `backend/` and `frontend/`.
+`make sanctum`/`make sanctum-new` run `update-backend`, `update-frontend`, `update-workers-master`: these `git checkout` + `git pull` each subfolder onto its tracked branch (`uat` for backend/frontend, `master` for workers). For backend/workers they also `nvm use 22.23.4`, delete `node_modules`, then `npm install` plus `sociolla-core` and `metric-collector`; the frontend is only pulled (its deps are installed inside the Docker image). This switches you off any feature branch — prefer `make sanctum-dev` when you have local work. Requires `~/.nvm/nvm.sh`.
 
 ### Local URLs (docker-compose.dev.yml)
 
 | Service | Container port | Host port |
 |---|---|---|
-| frontend | 8080 | 8086 |
-| backend | 7001 | 7006 |
-| rabbitmq management UI | 15672 | 15676 (login `guest`/`guest`) |
+| frontend | 8080 | 8084 |
+| backend | 7001 | 7002 |
+| rabbitmq management UI | 15672 | 15674 (login `guest`/`guest`) |
 
 ## How the dev stack is wired
 
-- **backend** (`backend/Dockerfile.dev`, `node:22.15.1-alpine`): runs `nodemon ./src/server.ts`. The image `COPY`s the **host's** `backend/node_modules` (it does not `npm install`), so deps must be installed on the host with Node 22 first (the `make uat` targets do this). `/app/node_modules` is an anonymous volume, so after changing deps rebuild — and if the old modules persist, recreate volumes (`docker compose -f docker-compose.dev.yml up --build -V`).
+- **backend** (`backend/Dockerfile.dev`, `node:22.23.4-alpine`): runs `nodemon ./src/server.ts`. The image `COPY`s the **host's** `backend/node_modules` (it does not `npm install`), so deps must be installed on the host with Node 22 first (`setup.sh` and the `make sanctum` targets do this). `/app/node_modules` is an anonymous volume, so after changing deps rebuild — and if the old modules persist, recreate volumes (`docker compose -f docker-compose.dev.yml up --build -V`).
 - **worker-export-data**: same backend image, but mounts `./backend` at `/usr/src/app` (including host `node_modules`) and runs `src/workers/export-data/index.ts` via nodemon + ts-node.
 - **worker-send-email** (`workers/Dockerfile.dev`, Node 22): same host-`node_modules` copy pattern; runs **only** `send-email/index.js` — other worker folders are not started locally.
 - **frontend** (`frontend/Dockerfile.dev`, `node:16.14.2-alpine`): runs `npm install` inside the image and `npm run serve`; don't copy host `node_modules`.
@@ -56,6 +53,6 @@ Committed upstream files point at UAT/prod; each service keeps a `*-local` sibli
 ## Cross-cutting notes
 
 - All services share the `sociolla-core` internal package (Logger, Redis, RabbitMq, Postgres clients, error classes) — see `backend/CLAUDE.md`'s "Internal packages" section.
-- Node versions: backend and workers dev images use Node 22.15.1; the frontend dev image uses Node 16.14.2 (`NODE_FRONTEND` in the `Makefile` is declared but unused). The production `workers/Dockerfile` still uses Node 16 + phantomjs/chromium, and the production `frontend/Dockerfile` is just nginx serving a prebuilt `dist/`.
+- Node versions: backend and workers dev images use Node 22.23.4; the frontend dev image uses Node 16.14.2 (`NODE_FRONTEND` in the `Makefile` is declared but unused). The production `workers/Dockerfile` still uses Node 16 + phantomjs/chromium, and the production `frontend/Dockerfile` is just nginx serving a prebuilt `dist/`.
 - Production Dockerfiles (`backend/Dockerfile`, `backend/DockerfileNginx`, `frontend/Dockerfile`, `workers/Dockerfile`) pull from a private ECR (`AWS_ACCOUNT_ID.dkr.ecr.ap-southeast-1.amazonaws.com/...`) and won't build locally; only `Dockerfile.dev` variants are used by compose.
 - `*-deployment.yml` files (per service, and per worker folder under `workers/`) are Kubernetes manifests for dev/staging/prod, not used locally.

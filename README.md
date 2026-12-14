@@ -38,7 +38,7 @@ project-root/
 Menjalankan backend, frontend, worker dengan **hot reload** (mount volume ke host)
 
 ```bash
-make uat
+make sanctum
 ```
 
 Akses:
@@ -49,12 +49,14 @@ Akses:
 
 ## 📜 Makefile Commands
 
-| Command           | Deskripsi                                  |
-| ----------------- | ------------------------------------------ |
-| `make uat`        | Jalankan container di mode **development** |
-| `make uat-new`    | untuk Docker version terbaru               |
-| `make master`     | Jalankan container di mode **prod**        |
-| `make master-new` | untuk Docker version terbaru               |
+| Command                | Deskripsi                                                                 |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `make sanctum`         | Pull branch terbaru, install dependency, lalu jalankan container (**development**) |
+| `make sanctum-dev`     | Jalankan container saja, tanpa pull / install (pakai saat ada perubahan lokal) |
+| `make sanctum-new`     | Sama seperti `make sanctum`, untuk Docker version terbaru (`docker compose`) |
+| `make sanctum-new-dev` | Sama seperti `make sanctum-dev`, untuk Docker version terbaru             |
+
+Untuk setup pertama kali, bisa juga jalankan `./setup.sh` (otomatis menjalankan langkah-langkah di "Rekomendasi Workflow" di bawah).
 
 ---
 
@@ -188,14 +190,14 @@ docker pull node:16.14.2-alpine
 
     ```bash
     cd ..
-    make uat
+    make sanctum
     ```
 
     atau untuk Docker version terbaru, menggunakan perintah `docker compose`, bukan `docker-compose`. Jalankan ini:
 
     ```bash
     cd ..
-    make uat-new
+    make sanctum-new
     ```
 
     → Pindah ke root folder, kemudian jalankan container
