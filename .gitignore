@@ -1,0 +1,40 @@
+# Root repo tracks only the docker harness. backend/, frontend/ and workers/
+# are separate repos (own .git) — ignore everything in them except the
+# local-override / dev files this harness owns.
+
+# --- backend ---
+/backend/*
+!/backend/.env-local
+!/backend/CLAUDE.md
+!/backend/Dockerfile.dev
+
+# --- frontend ---
+/frontend/*
+!/frontend/.dockerignore-local
+!/frontend/CLAUDE.md
+!/frontend/Dockerfile.dev
+!/frontend/package-local.json
+!/frontend/config/
+/frontend/config/*
+!/frontend/config/default-local.env.js
+!/frontend/config/web-local.env.js
+
+# --- workers ---
+/workers/*
+!/workers/.env-local
+!/workers/CLAUDE.md
+!/workers/Dockerfile.dev
+!/workers/send-email/
+/workers/send-email/*
+!/workers/send-email/index-local-prod.js
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log
+node_modules/
