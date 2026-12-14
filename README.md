@@ -60,6 +60,26 @@ Untuk setup pertama kali, bisa juga jalankan `./setup.sh` (otomatis menjalankan 
 
 ---
 
+## 📦 Dependency Changes
+
+`node_modules` backend dan workers di-install di host lalu di-bind-mount ke container, jadi perubahan dependency tidak perlu rebuild maupun restart seluruh environment. Cukup install di host, lalu restart container yang terdampak saja. Command di bawah melakukan keduanya: memakai Node.js version yang benar, dan hanya me-restart container yang sedang jalan.
+
+Frontend berbeda: binary native Vite (esbuild, rollup) yang di-build di macOS tidak bisa jalan di container Alpine, jadi `node_modules` frontend ada di dalam container dan `npm` dijalankan di sana. Container frontend harus sedang jalan.
+
+| Task                                                                 | Command                                                               |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Install setelah `package.json` berubah (mis. setelah pull)           | `make deps-backend` / `make deps-workers` / `make deps-frontend`      |
+| Tambah atau upgrade library                                          | `make deps-backend ARGS="install lodash"`                             |
+| Hapus library                                                        | `make deps-backend ARGS="uninstall lodash"`                           |
+| Update `sociolla-core` dan `metric-collector` ke commit terbaru       | `make update-sociolla-core` (backend dan workers)                     |
+| Restart saja (setelah menjalankan `npm` sendiri)                     | `make restart-backend` / `make restart-workers` / `make restart-frontend` |
+
+`ARGS` bekerja sama untuk `deps-workers` dan `deps-frontend`. Perubahan backend me-restart `backend` dan `worker-export-data`; workers me-restart `worker-send-email`; frontend me-restart `frontend`. Command ini memakai `docker compose` jika tersedia, kalau tidak `docker-compose`, dan bisa dijalankan dari folder mana saja dengan `make -C <project-root> ...`.
+
+> Catatan: dependency backend/workers dengan native code harus punya prebuild untuk Linux (musl), karena `node_modules` dari macOS dipakai di container Linux. Contoh: `bcrypt` sudah menyertakan prebuild `linux-*-musl`.
+
+---
+
 ## 🛠 Logs & Debugging
 
 Lalu buka [http://localhost:15674](http://localhost:15674)

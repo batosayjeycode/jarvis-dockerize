@@ -34,12 +34,23 @@ make sanctum-new-dev   # same as sanctum-dev but with `docker compose` (v2 CLI)
 
 ## How the dev stack is wired
 
-- **backend** (`backend/Dockerfile.dev`, `node:22.23.4-alpine`): runs `nodemon ./src/server.ts`. The image `COPY`s the **host's** `backend/node_modules` (it does not `npm install`), so deps must be installed on the host with Node 22 first (`setup.sh` and the `make sanctum` targets do this). `/app/node_modules` is an anonymous volume, so after changing deps rebuild — and if the old modules persist, recreate volumes (`docker compose -f docker-compose.dev.yml up --build -V`).
+- **backend** (`backend/Dockerfile.dev`, `node:22.23.4-alpine`): runs `nodemon ./src/server.ts`. `./backend` (including the **host's** `node_modules`) is bind-mounted at `/app`; the image does not install deps, so they must be installed on the host with Node 22 first (`setup.sh` and the `make sanctum` targets do this). Dependency changes need no rebuild — see Dependency changes below.
 - **worker-export-data**: same backend image, but mounts `./backend` at `/usr/src/app` (including host `node_modules`) and runs `src/workers/export-data/index.ts` via nodemon + ts-node.
-- **worker-send-email** (`workers/Dockerfile.dev`, Node 22): same host-`node_modules` copy pattern; runs **only** `send-email/index.js` — other worker folders are not started locally.
-- **frontend** (`frontend/Dockerfile.dev`, `node:16.14.2-alpine`): runs `npm install` inside the image and `npm run serve`; don't copy host `node_modules`.
+- **worker-send-email** (`workers/Dockerfile.dev`, Node 22): bind-mounts `./workers` (including host `node_modules`) at `/app`; runs **only** `send-email/index.js` — other worker folders are not started locally.
+- **frontend** (`frontend/Dockerfile.dev`, `node:16.14.2-alpine`): runs `npm install` inside the image and `npm run serve` (Vite); `/app/node_modules` is an anonymous volume. Don't use host `node_modules` here — Vite's esbuild/rollup binaries are platform-specific, so a macOS install won't run in Alpine.
 - Networks: `redis`/`rabbitmq` are only on `internal-net` (not exposed except the RabbitMQ UI); `backend` bridges `internal-net` and `public-net`; `frontend` is only on `public-net`. Services get `REDIS_HOST=redis`, `RABBITMQ_HOST=rabbitmq`.
 - After switching branches in `backend/`, restart the worker containers too — they run backend/worker code from the same mounts.
+
+## Dependency changes
+
+Install on the host and restart only the affected running containers — no rebuild (Makefile "Dependency changes" section):
+
+- `make deps-backend` / `make deps-workers` — `npm install` with Node 22.23.4 on the host; `ARGS="install <pkg>"` / `ARGS="uninstall <pkg>"` to change a dependency. Restarts `backend` + `worker-export-data` / `worker-send-email` if running.
+- `make deps-frontend` — runs `npm` inside the running `frontend` container (Node 16, Linux binaries) and restarts it; fails if the container isn't running.
+- `make update-sociolla-core` — reinstalls `sociolla-core` and `metric-collector` in backend and workers.
+- `make restart-backend` / `restart-workers` / `restart-frontend` — restart only.
+
+Backend/workers native deps must ship Linux musl prebuilds (e.g. `bcrypt` does), since macOS-installed `node_modules` run in Alpine.
 
 ## Local-override files (from README setup)
 

@@ -16,7 +16,6 @@ services:
       - "7002:7001"
     volumes:
       - ./backend:/app
-      - /app/node_modules
     mem_limit: 600m
     mem_reservation: 450m
     environment:
@@ -60,7 +59,6 @@ services:
     container_name: sanctum_worker_send_email
     volumes:
       - ./workers:/app
-      - /app/node_modules
     mem_limit: 400m
     mem_reservation: 300m
     environment:
