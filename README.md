@@ -20,8 +20,8 @@ Additional internal services:
 ```
 
 project-root/
-├── backend/ # repo backend (bitbucket branch uat)
-├── frontend/ # repo frontend (bitbucket branch uat)
+├── backend/ # repo backend (bitbucket branch uat by default)
+├── frontend/ # repo frontend (bitbucket branch uat by default)
 ├── docker-compose.dev.yml # development config
 ├── Makefile # shortcut command
 ├── setup.sh # automated setup script
@@ -39,7 +39,7 @@ After cloning this repository (see step 2 of the [Recommended Workflow](#-recomm
 ./setup.sh
 ```
 
-The script automates the steps in the Recommended Workflow below. It checks the prerequisites, installs the required Node.js versions with NVM, clones `jarvis-api` and `jarvis-web`, and checks out the `uat` branch. It then installs the dependencies with `make update-backend` and `make update-frontend`, pulls the Docker images, and starts the containers with `make jarvis-new-dev` (or `make jarvis-dev` for older Docker versions).
+The script automates the steps in the Recommended Workflow below. It checks the prerequisites, installs the required Node.js versions with NVM, clones `jarvis-api` and `jarvis-web`, and checks out the `uat` branch (or the branch in `GIT_BRANCH`, e.g. `GIT_BRANCH=master ./setup.sh`). It then installs the dependencies with `make update-backend` and `make update-frontend`, pulls the Docker images, and starts the containers with `make jarvis-new-dev` (or `make jarvis-dev` for older Docker versions).
 
 It pauses for the one step that must be done manually: creating `backend/.env`. It also sets `const ENV = ENV_LOCAL;` in `frontend/config/default.env.js` and points `MS_JARVIS_API_URL` in its `ENV_LOCAL` block to the backend container (`http://localhost:8990` by default). The UAT values in that file are not changed. If `frontend/vue.config.js` has no `devServer` block yet, the script adds the one from step 7 automatically, using the frontend port in use. An existing `devServer` block is never changed. Before `make update-frontend` pulls the latest code, the script stashes these local edits and restores them afterwards, so they never block the pull. If upstream changes conflict with them, the script applies the Docker settings to the new upstream files and keeps your previous edits in the frontend Git stash. To install everything without starting the containers, run `./setup.sh --no-start`.
 
@@ -71,8 +71,8 @@ Access:
 
 | Command                | Description                                                                                                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make update-backend`  | Checks out and pulls the `uat` branch in `backend/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (including `sociolla-core` and `metric-collector`) |
-| `make update-frontend` | Checks out and pulls the `uat` branch in `frontend/`, switches to Node.js 16.14.2, removes `node_modules`, and runs `npm install`                                      |
+| `make update-backend`  | Checks out and pulls the `uat` branch (or `GIT_BRANCH`) in `backend/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (including `sociolla-core` and `metric-collector`) |
+| `make update-frontend` | Checks out and pulls the `uat` branch (or `GIT_BRANCH`) in `frontend/`, switches to Node.js 16.14.2, removes `node_modules`, and runs `npm install`                                      |
 | `make jarvis`          | Runs `update-backend` and `update-frontend`, then builds and starts the containers with `docker-compose` (older Docker versions)                                        |
 | `make jarvis-new`      | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
 | `make jarvis-dev`      | Builds and starts the containers with `docker-compose`, without updating the code or dependencies (older Docker versions)                                              |
@@ -232,7 +232,7 @@ Open the RabbitMQ management UI at [http://localhost:15673](http://localhost:156
 ⚡ With this setup:
 
 - Redis and RabbitMQ run on an internal Docker network. Only the RabbitMQ management UI is exposed to the host.
-- The backend and frontend are updated from the `uat` branch every time you run `make jarvis` or `make jarvis-new`.
+- The backend and frontend are updated from the `uat` branch every time you run `make jarvis` or `make jarvis-new`. To use another branch, pass it on the command line (`make jarvis-new GIT_BRANCH=master`) or export it once in your shell (`export GIT_BRANCH=master`).
 - You can skip the update and start the containers directly with `make jarvis-dev` or `make jarvis-new-dev`.
 
 ---

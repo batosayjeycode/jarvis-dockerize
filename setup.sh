@@ -11,6 +11,9 @@
 #                            Only remove old node_modules volumes (also: make clean-old-volumes)
 #   ./setup.sh --help        Show this help
 #
+# The backend and frontend use the `uat` branch by default. To use another
+# branch, set GIT_BRANCH, e.g. `GIT_BRANCH=master ./setup.sh`.
+#
 # Dependencies are installed with the Makefile targets `update-backend` and
 # `update-frontend` (git pull, then a clean `npm install`).
 #
@@ -28,7 +31,7 @@ cd "$ROOT_DIR"
 
 BACKEND_REPO="git@bitbucket.org:Sociolla/jarvis-api.git"
 FRONTEND_REPO="git@bitbucket.org:Sociolla/jarvis-web.git"
-GIT_BRANCH="uat"
+GIT_BRANCH="${GIT_BRANCH:-uat}"
 # Must match NODE_BACKEND / NODE_FRONTEND in the Makefile and the Dockerfiles.
 NODE_BACKEND="22.23.4"
 NODE_FRONTEND="16.14.2"

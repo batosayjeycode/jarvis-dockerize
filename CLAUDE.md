@@ -78,7 +78,7 @@ git clone git@ssh.bitbucket.org:Sociolla/jarvis-web.git frontend-temp
 rsync -av frontend-temp/ frontend/ && rm -rf frontend-temp
 ```
 
-Both sub-repos default to the `uat` branch. Create `.env` in `backend/` (copy from `.env-local`) and verify `frontend/config/default.env.js` before starting containers.
+Both sub-repos default to the `uat` branch; set `GIT_BRANCH` (e.g. `make jarvis-new GIT_BRANCH=master`, `GIT_BRANCH=master ./setup.sh`, or `export GIT_BRANCH=master`) to use another. Create `.env` in `backend/` (copy from `.env-local`) and verify `frontend/config/default.env.js` before starting containers.
 
 ## Node Version Requirements
 

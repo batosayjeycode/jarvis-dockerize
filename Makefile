@@ -5,7 +5,7 @@ NVM := source ~/.nvm/nvm.sh
 
 NODE_BACKEND := 22.23.4
 NODE_FRONTEND := 16.14.2
-GIT_BRANCH := uat
+GIT_BRANCH ?= uat
 
 update-backend:
 	$(NVM) && \
