@@ -10,9 +10,12 @@
 #                                 Only remove old node_modules volumes (also: make clean-old-volumes)
 #   ./setup.sh --help             Show this help
 #
-# Repos are cloned into backend/ (sanctum-api, uat), frontend/ (sanctum-web,
-# uat) and workers/ (workers, master). Dependencies are installed with the
+# Repos are cloned into backend/ (sanctum-api), frontend/ (sanctum-web) and
+# workers/ (workers, always on master). Dependencies are installed with the
 # Makefile targets update-backend, update-frontend and update-workers-master.
+#
+# The backend and frontend use the `uat` branch by default. To use another
+# branch, set GIT_BRANCH, e.g. `GIT_BRANCH=master ./setup.sh`.
 #
 # Local edits made for Docker (frontend config, workers send-email) are stashed
 # around `git pull` and applied again afterwards. Never commit them upstream.
@@ -28,8 +31,9 @@ cd "$ROOT_DIR"
 BACKEND_REPO="git@bitbucket.org:Sociolla/sanctum-api.git"
 FRONTEND_REPO="git@bitbucket.org:Sociolla/sanctum-web.git"
 WORKERS_REPO="git@bitbucket.org:Sociolla/workers.git"
-BACKEND_BRANCH="uat"
-FRONTEND_BRANCH="uat"
+GIT_BRANCH="${GIT_BRANCH:-uat}"
+BACKEND_BRANCH="$GIT_BRANCH"
+FRONTEND_BRANCH="$GIT_BRANCH"
 WORKERS_BRANCH="master"
 
 # Must match NODE_BACKEND / NODE_FRONTEND in the Makefile and the Dockerfiles.
@@ -86,7 +90,7 @@ confirm() {
   [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
 
-usage() { sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # Overwrites a file in place, keeping its permissions.
 replace_file() { cat "$2" > "$1"; rm -f "$2"; }
@@ -278,6 +282,7 @@ clone_into() {
 }
 
 step "Cloning application repositories"
+info "Branches: backend/ and frontend/ on '$GIT_BRANCH', workers/ on '$WORKERS_BRANCH'"
 clone_into "$BACKEND_REPO" backend
 clone_into "$FRONTEND_REPO" frontend
 clone_into "$WORKERS_REPO" workers
@@ -324,7 +329,7 @@ run_update() {
   local target="$1" repo="$2"; shift 2
   step "Updating $repo/ (make $target)"
   stash_local "$repo" "$@"
-  if ! make "$target"; then
+  if ! make "$target" GIT_BRANCH="$GIT_BRANCH"; then
     restore_local "$repo" "$@"
     die "'make $target' failed. Fix the error above and re-run ./setup.sh."
   fi

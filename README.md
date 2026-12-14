@@ -58,6 +58,8 @@ Akses:
 
 Untuk setup pertama kali, bisa juga jalankan `./setup.sh` (otomatis menjalankan langkah-langkah di "Rekomendasi Workflow" di bawah).
 
+Semua command memakai branch `uat` untuk backend dan frontend secara default (workers selalu `master`). Untuk branch lain, set `GIT_BRANCH`, mis. `GIT_BRANCH=master ./setup.sh` atau `make sanctum-new GIT_BRANCH=master`.
+
 ---
 
 ## 📦 Dependency Changes

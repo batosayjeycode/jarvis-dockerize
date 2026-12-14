@@ -22,7 +22,7 @@ make sanctum-new       # same as sanctum but with `docker compose` (v2 CLI)
 make sanctum-new-dev   # same as sanctum-dev but with `docker compose` (v2 CLI)
 ```
 
-`make sanctum`/`make sanctum-new` run `update-backend`, `update-frontend`, `update-workers-master`: these `git checkout` + `git pull` each subfolder onto its tracked branch (`uat` for backend/frontend, `master` for workers). For backend/workers they also `nvm use 22.23.4`, delete `node_modules`, then `npm install` plus `sociolla-core` and `metric-collector`; the frontend is only pulled (its deps are installed inside the Docker image). This switches you off any feature branch — prefer `make sanctum-dev` when you have local work. Requires `~/.nvm/nvm.sh`.
+`make sanctum`/`make sanctum-new` run `update-backend`, `update-frontend`, `update-workers-master`: these `git checkout` + `git pull` each subfolder onto its tracked branch (`uat` for backend/frontend, `master` for workers). For backend/workers they also `nvm use 22.23.4`, delete `node_modules`, then `npm install` plus `sociolla-core` and `metric-collector`; the frontend is only pulled (its deps are installed inside the Docker image). The backend/frontend branch defaults to `uat`; override with `GIT_BRANCH`, e.g. `make sanctum-new GIT_BRANCH=master` or `GIT_BRANCH=master ./setup.sh` (workers always use `master`). This switches you off any feature branch — prefer `make sanctum-dev` when you have local work. Requires `~/.nvm/nvm.sh`.
 
 ### Local URLs (docker-compose.dev.yml)
 
