@@ -73,8 +73,11 @@ Frontend berbeda: binary native Vite (esbuild, rollup) yang di-build di macOS ti
 | Hapus library                                                        | `make deps-backend ARGS="uninstall lodash"`                           |
 | Update `sociolla-core` dan `metric-collector` ke commit terbaru       | `make update-sociolla-core` (backend dan workers)                     |
 | Restart saja (setelah menjalankan `npm` sendiri)                     | `make restart-backend` / `make restart-workers` / `make restart-frontend` |
+| Hapus volume `node_modules` lama backend/worker-send-email (sekali, setelah update ke versi bind-mount) | `make clean-old-volumes` |
 
 `ARGS` bekerja sama untuk `deps-workers` dan `deps-frontend`. Perubahan backend me-restart `backend` dan `worker-export-data`; workers me-restart `worker-send-email`; frontend me-restart `frontend`. Command ini memakai `docker compose` jika tersedia, kalau tidak `docker-compose`, dan bisa dijalankan dari folder mana saja dengan `make -C <project-root> ...`.
+
+`make clean-old-volumes` menghapus container `backend` dan `worker-send-email` yang masih memakai volume anonim `/app/node_modules` lama, lalu volume-nya. Container dibuat ulang saat stack dijalankan. Volume `node_modules` frontend, data Redis dan RabbitMQ tidak tersentuh. `./setup.sh` juga menjalankan ini otomatis sebelum start.
 
 > Catatan: dependency backend/workers dengan native code harus punya prebuild untuk Linux (musl), karena `node_modules` dari macOS dipakai di container Linux. Contoh: `bcrypt` sudah menyertakan prebuild `linux-*-musl`.
 

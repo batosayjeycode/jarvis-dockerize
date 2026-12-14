@@ -6,6 +6,8 @@
 #   ./setup.sh                    Run the full setup and start the containers
 #   ./setup.sh --no-start         Run the setup without starting the containers
 #   ./setup.sh --check-conflicts  Only check container names and ports for conflicts
+#   ./setup.sh --clean-old-volumes
+#                                 Only remove old node_modules volumes (also: make clean-old-volumes)
 #   ./setup.sh --help             Show this help
 #
 # Repos are cloned into backend/ (sanctum-api, uat), frontend/ (sanctum-web,
@@ -52,6 +54,7 @@ WORKERS_LOCAL_FILES=(send-email/index.js)
 
 START_CONTAINERS=true
 CHECK_ONLY=false
+CLEAN_ONLY=false
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -83,7 +86,7 @@ confirm() {
   [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
 
-usage() { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # Overwrites a file in place, keeping its permissions.
 replace_file() { cat "$2" > "$1"; rm -f "$2"; }
@@ -134,13 +137,56 @@ check_conflicts() {
 }
 
 # ---------------------------------------------------------------------------
+# Old node_modules volumes
+# ---------------------------------------------------------------------------
+
+# Older versions of docker-compose.dev.yml gave backend and worker-send-email an
+# anonymous volume at /app/node_modules. node_modules is now bind-mounted from
+# the host, so those volumes are unused. Anonymous volumes carry no project
+# label, so they can only be identified safely through the containers that
+# still use them: remove those containers (they are recreated on the next
+# start) and then the volumes. The frontend keeps its /app/node_modules volume
+# on purpose (Vite needs Linux binaries), so it is never touched here.
+remove_old_node_modules_volumes() {
+  local containers="" volumes="" id vol service
+  for service in backend worker-send-email; do
+    for id in $(docker ps -aq \
+        --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+        --filter "label=com.docker.compose.service=$service"); do
+      vol="$(docker inspect -f '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/app/node_modules")}}{{.Name}}{{end}}{{end}}' "$id")"
+      if [[ -n "$vol" ]]; then
+        containers="$containers $id"
+        volumes="$volumes $vol"
+      fi
+    done
+  done
+
+  if [[ -z "$volumes" ]]; then
+    ok "No old node_modules volumes found"
+    return
+  fi
+
+  info "Removing the old backend/worker-send-email containers that still use them (they are recreated on the next start)..."
+  # shellcheck disable=SC2086
+  docker rm -f $containers >/dev/null
+  for vol in $volumes; do
+    if docker volume rm "$vol" >/dev/null 2>&1; then
+      ok "Removed old volume ${vol:0:12}"
+    else
+      warn "Could not remove volume ${vol:0:12}. Remove it later with: docker volume rm $vol"
+    fi
+  done
+}
+
+# ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
 
 for arg in "$@"; do
   case "$arg" in
     --no-start)        START_CONTAINERS=false ;;
-    --check-conflicts) CHECK_ONLY=true ;;
+    --check-conflicts)   CHECK_ONLY=true ;;
+    --clean-old-volumes) CLEAN_ONLY=true ;;
     -h|--help)         usage; exit 0 ;;
     *)                 usage; die "Unknown option: $arg" ;;
   esac
@@ -150,6 +196,13 @@ if [[ "$CHECK_ONLY" == true ]]; then
   step "Checking container names and ports for conflicts"
   docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
   check_conflicts || exit 1
+  exit 0
+fi
+
+if [[ "$CLEAN_ONLY" == true ]]; then
+  step "Removing old node_modules volumes"
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
+  remove_old_node_modules_volumes
   exit 0
 fi
 
@@ -421,6 +474,9 @@ for image in "${DOCKER_IMAGES[@]}"; do
   docker pull --quiet "$image" >/dev/null
   ok "$image"
 done
+
+step "Removing old node_modules volumes"
+remove_old_node_modules_volumes
 
 # ---------------------------------------------------------------------------
 # README step 11: Start the containers

@@ -49,6 +49,7 @@ Install on the host and restart only the affected running containers — no rebu
 - `make deps-frontend` — runs `npm` inside the running `frontend` container (Node 16, Linux binaries) and restarts it; fails if the container isn't running.
 - `make update-sociolla-core` — reinstalls `sociolla-core` and `metric-collector` in backend and workers.
 - `make restart-backend` / `restart-workers` / `restart-frontend` — restart only.
+- `make clean-old-volumes` (= `./setup.sh --clean-old-volumes`, also run by the full setup) — removes `backend`/`worker-send-email` containers still holding the old anonymous `/app/node_modules` volume, then those volumes. Never touches the frontend's volume, which is still needed.
 
 Backend/workers native deps must ship Linux musl prebuilds (e.g. `bcrypt` does), since macOS-installed `node_modules` run in Alpine.
 

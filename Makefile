@@ -120,7 +120,15 @@ restart-workers:
 restart-frontend:
 	$(call restart_running,$(FRONTEND_SERVICES))
 
+# Removes the old anonymous node_modules volumes of backend and
+# worker-send-email (from before node_modules was bind-mounted). Run it before
+# the first start after updating; the two containers are recreated on the next
+# start. The frontend volume is kept.
+clean-old-volumes:
+	$(CURDIR)/setup.sh --clean-old-volumes
+
 .PHONY: update-backend update-frontend update-workers-master \
 	sanctum sanctum-dev sanctum-new sanctum-new-dev \
 	deps-backend deps-workers deps-frontend update-sociolla-core \
-	restart-backend restart-workers restart-frontend
+	restart-backend restart-workers restart-frontend \
+	clean-old-volumes
