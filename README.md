@@ -120,7 +120,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
 3. Jalankan ini:
 
    ```bash
-   git clone git@bitbucket.org:Sociolla/sanctum-api.git backend-temp
+   git clone git@ssh.bitbucket.org:Sociolla/sanctum-api.git backend-temp
    rsync -av backend-temp/ backend/
    rm -rf backend-temp
    ```
@@ -130,7 +130,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
 4. Jalankan ini:
 
    ```bash
-   git clone git@bitbucket.org:Sociolla/sanctum-web.git frontend-temp
+   git clone git@ssh.bitbucket.org:Sociolla/sanctum-web.git frontend-temp
    rsync -av frontend-temp/ frontend/
    rm -rf frontend-temp
    ```
@@ -140,7 +140,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
 5. Jalankan ini:
 
    ```bash
-   git clone git@bitbucket.org:Sociolla/workers.git workers-temp
+   git clone git@ssh.bitbucket.org:Sociolla/workers.git workers-temp
    rsync -av workers-temp/ workers/
    rm -rf workers-temp
    ```

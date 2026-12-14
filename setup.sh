@@ -28,9 +28,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-BACKEND_REPO="git@bitbucket.org:Sociolla/sanctum-api.git"
-FRONTEND_REPO="git@bitbucket.org:Sociolla/sanctum-web.git"
-WORKERS_REPO="git@bitbucket.org:Sociolla/workers.git"
+BACKEND_REPO="git@ssh.bitbucket.org:Sociolla/sanctum-api.git"
+FRONTEND_REPO="git@ssh.bitbucket.org:Sociolla/sanctum-web.git"
+WORKERS_REPO="git@ssh.bitbucket.org:Sociolla/workers.git"
 GIT_BRANCH="${GIT_BRANCH:-uat}"
 BACKEND_BRANCH="$GIT_BRANCH"
 FRONTEND_BRANCH="$GIT_BRANCH"
@@ -271,6 +271,13 @@ clone_into() {
   local repo="$1" target="$2" tmp
   if [[ -d "$target/.git" ]]; then
     ok "$target/ is already a Git repository, skipping clone"
+    # Bitbucket moved SSH from bitbucket.org to ssh.bitbucket.org.
+    local url
+    url="$(git -C "$target" remote get-url origin 2>/dev/null || true)"
+    if [[ "$url" == git@bitbucket.org:* ]]; then
+      git -C "$target" remote set-url origin "git@ssh.bitbucket.org:${url#git@bitbucket.org:}"
+      ok "Updated $target/ origin to the new SSH host ssh.bitbucket.org"
+    fi
     return
   fi
   tmp="$(mktemp -d)"
