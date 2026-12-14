@@ -71,13 +71,32 @@ Access:
 
 | Command                | Description                                                                                                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make update-backend`  | Checks out and pulls the `uat` branch (or `GIT_BRANCH`) in `backend/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (including `sociolla-core` and `metric-collector`) |
+| `make update-backend`  | Checks out and pulls the `uat` branch (or `GIT_BRANCH`) in `backend/`, switches to Node.js 22.23.4, removes `node_modules` and `package-lock.json`, and runs `npm install` (including `sociolla-core` and `metric-collector`) |
 | `make update-frontend` | Checks out and pulls the `uat` branch (or `GIT_BRANCH`) in `frontend/`, switches to Node.js 16.14.2, removes `node_modules`, and runs `npm install`                                      |
 | `make jarvis`          | Runs `update-backend` and `update-frontend`, then builds and starts the containers with `docker-compose` (older Docker versions)                                        |
 | `make jarvis-new`      | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
 | `make jarvis-dev`      | Builds and starts the containers with `docker-compose`, without updating the code or dependencies (older Docker versions)                                              |
 | `make jarvis-new-dev`  | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
 | `make clean-old-volumes` | Removes the old anonymous `node_modules` volumes of `backend` and `frontend` from before `node_modules` was bind-mounted. Run it before the first start after updating. |
+
+All commands use the `uat` branch by default. To use another branch, set `GIT_BRANCH`, e.g. `make jarvis-new GIT_BRANCH=master`. For dependency commands (`deps-backend`, `deps-frontend`, `update-sociolla-core`, `restart-backend`, `restart-frontend`), see [Dependency Changes](#-dependency-changes).
+
+> Note: Because `make update-backend` deletes `package-lock.json` before installing, `backend/package-lock.json` usually shows as modified in Git after `make jarvis` or `make jarvis-new`. Do not commit it as part of feature work.
+
+### Renamed Commands
+
+The old branch-specific commands were removed. Use these instead:
+
+| Old command                                  | New command                                   |
+| -------------------------------------------- | --------------------------------------------- |
+| `make uat` / `make master`                   | `make jarvis` / `make jarvis GIT_BRANCH=master` |
+| `make uat-new` / `make master-new`           | `make jarvis-new` / `make jarvis-new GIT_BRANCH=master` |
+| `make dev-uat` / `make dev-master` / `make dev-now` | `make jarvis-dev`                      |
+| `make dev-uat-new` / `make dev-master-new`   | `make jarvis-new-dev`                         |
+| `make update-backend-uat` / `make update-backend-master` | `make update-backend` (with `GIT_BRANCH` for master) |
+| `make update-frontend-uat` / `make update-frontend-master` | `make update-frontend` (with `GIT_BRANCH` for master) |
+
+`make dev-uat` and `make dev-master` used to check out and pull the branch before starting. `make jarvis-dev` does not touch Git; switch branches in `backend/` and `frontend/` yourself.
 
 ---
 
@@ -93,7 +112,7 @@ Access:
 | Update `sociolla-core` and `metric-collector` to their latest commit | `make update-sociolla-core`                 |
 | Restart only (after running `npm` yourself)  | `make restart-backend` / `make restart-frontend` |
 
-`ARGS` works the same way with `make deps-frontend`. Backend changes restart `backend`, `worker-export-data`, and `task-trigger-schedule-job`; frontend changes restart `frontend`.
+`ARGS` works the same way with `make deps-frontend`. Backend changes restart `backend`, `worker-export-data`, and `task-trigger-schedule-job`; frontend changes restart `frontend`. These commands use `docker compose` when it is available and fall back to `docker-compose` otherwise, and they can be run from any folder with `make -C <project-root> ...`.
 
 > Note: Because the host's `node_modules` is used inside the Linux containers, a dependency with native (compiled) code built on macOS will not work in the containers. The current dependencies have none.
 
