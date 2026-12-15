@@ -7,6 +7,16 @@ NODE_BACKEND := 22.23.4
 NODE_FRONTEND := 16.14.2
 GIT_BRANCH ?= uat
 
+# Bitbucket moved SSH to ssh.bitbucket.org. Private dependencies (e.g. logger,
+# pulled in by sociolla-core's own install) still use git@bitbucket.org URLs,
+# so git rewrites them for every command run by make, including setup.sh's npm
+# installs. This does not change ~/.gitconfig. Needs Git 2.31 or newer.
+export GIT_CONFIG_COUNT := 2
+export GIT_CONFIG_KEY_0 := url.ssh://git@ssh.bitbucket.org/.insteadOf
+export GIT_CONFIG_VALUE_0 := ssh://git@bitbucket.org/
+export GIT_CONFIG_KEY_1 := url.git@ssh.bitbucket.org:.insteadOf
+export GIT_CONFIG_VALUE_1 := git@bitbucket.org:
+
 update-backend:
 	$(NVM) && \
 	cd backend && \

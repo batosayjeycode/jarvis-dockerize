@@ -154,6 +154,13 @@ After switching branches in `backend/`, restart the `worker-export-data` contain
      HostName ssh.bitbucket.org
    ```
 
+   Some private dependencies (e.g. `logger`, installed through `sociolla-core`) still use `bitbucket.org` URLs. The Makefile rewrites them to `ssh.bitbucket.org` for every `npm install` it runs (and so for `setup.sh`), without changing your `~/.gitconfig`; this needs Git 2.31 or newer. If you run `npm install` yourself outside `make`, add the same rewrite to your Git config once:
+
+   ```bash
+   git config --global url."ssh://git@ssh.bitbucket.org/".insteadOf "ssh://git@bitbucket.org/"
+   git config --global url."git@ssh.bitbucket.org:".insteadOf "git@bitbucket.org:"
+   ```
+
 2. Clone this repository and switch to the `feature/sanctum-dockerize` branch:
 
    ```bash
