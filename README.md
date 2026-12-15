@@ -184,6 +184,8 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
 
    Cek juga di file ".dockerignore", lalu sesuaikan isinya dengan yang ada di file ".dockerignore-local"
 
+   → Jika memakai `./setup.sh`, keempat penyesuaian di atas dilakukan otomatis.
+
 9. Jalankan ini:
 
    ```bash

@@ -426,15 +426,89 @@ configure_dockerignore() {
   ok "Removed package.json and package-lock.json from $file"
 }
 
-configure_default_env
-configure_dockerignore
+# frontend/config/web.env.js: adds a local branch before the UAT `else` of
+# `if (NODE_ENV === "production")`, pointing at the local backend (see
+# web-local.env.js). The production and UAT branches are never changed.
+configure_web_env() {
+  local file="frontend/config/web.env.js" url="http://localhost:$BACKEND_PORT" tmp
+  [[ -f "$file" ]] || die "$file not found."
+  grep -qE "^if \(NODE_ENV === ['\"]production['\"]\) \{" "$file" ||
+    die "Unexpected layout in $file: no 'if (NODE_ENV === \"production\") {' block."
+  tmp="$(mktemp)"
+  awk -v url="$url" '
+    /^if \(NODE_ENV === .production.\) \{/ { inprod = 1 }
+    inlocal && /^\}/ { inlocal = 0 }
+    inlocal && /^[[:space:]]*MS_SANCTUM_API_URL = / {
+      match($0, /^[[:space:]]*/)
+      print substr($0, 1, RLENGTH) "MS_SANCTUM_API_URL = `" url "`;"
+      next
+    }
+    inprod && /^\} else if \(true\) \{/ { inlocal = 1; inprod = 0; print; next }
+    inprod && /^\} else/ {
+      print "} else if (true) {"
+      print "  MS_SANCTUM_API_URL = `" url "`;"
+      inprod = 0
+    }
+    { print }
+  ' "$file" > "$tmp"
+  if ! grep -q "^} else if (true) {" "$tmp"; then
+    rm -f "$tmp"
+    die "Unexpected layout in $file: no 'else' after the production block."
+  fi
+  if cmp -s "$tmp" "$file"; then
+    rm -f "$tmp"
+    ok "$file already has the local branch with MS_SANCTUM_API_URL = $url"
+  else
+    replace_file "$file" "$tmp"
+    ok "Set the local branch with MS_SANCTUM_API_URL = $url in $file"
+  fi
+}
 
-# web.env.js and package.json have no fixed layout to edit safely, so they are
-# left to the user, as the README describes.
-info "Check these files by hand (README step 8):"
-info "  frontend/config/web.env.js  ← frontend/config/web-local.env.js"
-info "  frontend/package.json       ← frontend/package-local.json"
-pause "Adjust them now if needed."
+# frontend/package.json: merges frontend/package-local.json into it (nested
+# objects such as "scripts" are merged key by key). The file is only rewritten
+# when a value changes.
+configure_package_json() {
+  local file="frontend/package.json" ref="frontend/package-local.json" result
+  [[ -f "$file" ]] || die "$file not found."
+  [[ -f "$ref" ]] || die "$ref not found."
+  result="$(
+    set +u
+    nvm use --silent "$NODE_FRONTEND" >/dev/null
+    node -e '
+      const fs = require("fs");
+      const [file, ref] = process.argv.slice(1);
+      const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+      const local = JSON.parse(fs.readFileSync(ref, "utf8"));
+      const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+      const merge = (target, source) => {
+        let changed = false;
+        for (const [k, v] of Object.entries(source)) {
+          if (isObj(v) && isObj(target[k])) {
+            changed = merge(target[k], v) || changed;
+          } else if (JSON.stringify(target[k]) !== JSON.stringify(v)) {
+            target[k] = v;
+            changed = true;
+          }
+        }
+        return changed;
+      };
+      if (merge(pkg, local)) {
+        fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
+        console.log("changed");
+      }
+    ' "$file" "$ref"
+  )" || die "Could not apply $ref to $file."
+  if [[ "$result" == changed ]]; then
+    ok "Applied $ref to $file"
+  else
+    ok "$file already matches $ref"
+  fi
+}
+
+configure_default_env
+configure_web_env
+configure_package_json
+configure_dockerignore
 
 # ---------------------------------------------------------------------------
 # README step 9: workers send-email (read-only Mongo on master)
