@@ -1,100 +1,135 @@
-# 📘 Project Setup for Dockerize Jarvis Web
+# 📘 Sanctum Docker Development Setup
 
 ## 🚀 Project Overview
 
-Project ini terdiri dari **3 service utama**:
+This project runs the Sanctum stack locally with Docker Compose. It brings together **3 repositories**:
 
-- **Backend** → Node.js Express
-- **Frontend** → Vue.js 3
-- **Worker** → RabbitMQ consumer di dalam folder backend
+- **Backend** → `sanctum-api` (Node.js Express + TypeScript), cloned into `backend/`
+- **Frontend** → `sanctum-web` (Vue.js 3 + Vite), cloned into `frontend/`
+- **Workers** → `workers` (RabbitMQ consumers), cloned into `workers/`
 
-Tambahan service internal:
+Containers:
 
-- **Redis** (cache & queue)
-- **RabbitMQ** (message broker)
+| Container            | Source                                     | Description                                    |
+| -------------------- | ------------------------------------------ | ---------------------------------------------- |
+| `backend`            | `backend/`                                 | API server (`nodemon ./src/server.ts`)         |
+| `worker-export-data` | `backend/`                                 | Export data worker (`src/workers/export-data`) |
+| `worker-send-email`  | `workers/`                                 | Send email worker (`send-email/index.js`)      |
+| `frontend`           | `frontend/`                                | Vite dev server with hot reload                |
+| `redis`              | `redis:6`                                  | Cache & queue (internal only)                  |
+| `rabbitmq`           | `rabbitmq:3-management`                    | Message broker (internal, management UI exposed) |
 
 ---
 
-## 📂 Struktur Folder
+## 📂 Folder Structure
 
 ```
-
 project-root/
-├── backend/ # repo backend (bitbucket branch uat)
-├── frontend/ # repo frontend (bitbucket branch uat)
-├── workers/ # repo workers (bitbucket branch master)
-├── docker-compose.dev.yml # config untuk development
-├── Makefile # shortcut command
+├── backend/                # sanctum-api repo (Bitbucket, branch uat)
+├── frontend/               # sanctum-web repo (Bitbucket, branch uat)
+├── workers/                # workers repo (Bitbucket, branch master)
+├── docker-compose.dev.yml  # development configuration
+├── Makefile                # shortcut commands
+├── setup.sh                # automated setup
 └── README.md
-
 ```
+
+`backend/`, `frontend/` and `workers/` each have their own Git repository. This repository only tracks the Docker setup files inside them (`Dockerfile.dev`, `.env-local`, and the `*-local` reference files).
 
 ---
 
-## 🐳 Docker Compose
-
-### Development Mode
-
-Menjalankan backend, frontend, worker dengan **hot reload** (mount volume ke host)
+## ⚡ Quick Start
 
 ```bash
-make sanctum
+git clone git@github.com:batosayjeycode/jarvis-dockerize.git
+cd jarvis-dockerize
+git checkout feature/sanctum-dockerize
+./setup.sh
 ```
 
-Akses:
+`setup.sh` runs every step of the [manual setup](#-manual-setup) below. It only stops to ask you to create `backend/.env` and `workers/.env` (they contain secrets that are not in any repository), and to confirm replacing `workers/send-email/index.js`.
+
+| Option                           | Description                                                        |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `./setup.sh`                     | Run the full setup and start the containers                        |
+| `./setup.sh --no-start`          | Run the setup without starting the containers                      |
+| `./setup.sh --check-conflicts`   | Only check that the container names and ports are free             |
+| `./setup.sh --clean-old-volumes` | Only remove old `node_modules` volumes (same as `make clean-old-volumes`) |
+| `./setup.sh --help`              | Show the help                                                      |
+
+The backend and frontend use the `uat` branch by default; workers always use `master`. To use another branch, set `GIT_BRANCH`, e.g. `GIT_BRANCH=master ./setup.sh`.
+
+The script is safe to re-run. Steps that are already done are skipped, dependencies are reinstalled, and your local Docker edits in `frontend/` and `workers/` are stashed before `git pull` and applied again afterwards.
+
+URLs:
 
 - Frontend → [http://localhost:8084](http://localhost:8084)
 - Backend → [http://localhost:7002](http://localhost:7002)
-- Rabbitmq → [http://localhost:15674](http://localhost:15674)
+- RabbitMQ management UI → [http://localhost:15674](http://localhost:15674) (login: `guest` / `guest`)
+
+---
 
 ## 📜 Makefile Commands
 
-| Command                | Deskripsi                                                                 |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `make sanctum`         | Pull branch terbaru, install dependency, lalu jalankan container (**development**) |
-| `make sanctum-dev`     | Jalankan container saja, tanpa pull / install (pakai saat ada perubahan lokal) |
-| `make sanctum-new`     | Sama seperti `make sanctum`, untuk Docker version terbaru (`docker compose`) |
-| `make sanctum-new-dev` | Sama seperti `make sanctum-dev`, untuk Docker version terbaru             |
+| Command                | Description                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `make sanctum`         | Pulls the latest code, reinstalls backend/workers dependencies, then builds and starts the containers with `docker-compose` (older Docker versions) |
+| `make sanctum-new`     | Same as `make sanctum`, using `docker compose` (newer Docker versions)                           |
+| `make sanctum-dev`     | Builds and starts the containers with `docker-compose`, without pulling or installing (use it while you have local work) |
+| `make sanctum-new-dev` | Same as `make sanctum-dev`, using `docker compose`                                               |
+| `make update-backend`  | Checks out and pulls `GIT_BRANCH` (default `uat`) in `backend/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (plus `sociolla-core` and `metric-collector`) |
+| `make update-frontend` | Checks out and pulls `GIT_BRANCH` (default `uat`) in `frontend/` (dependencies are installed in the Docker image) |
+| `make update-workers-master` | Checks out and pulls `master` in `workers/`, switches to Node.js 22.23.4, removes `node_modules`, and runs `npm install` (plus `sociolla-core` and `metric-collector`) |
 
-Untuk setup pertama kali, bisa juga jalankan `./setup.sh` (otomatis menjalankan langkah-langkah di "Rekomendasi Workflow" di bawah).
+All commands use the `uat` branch for the backend and frontend by default. To use another branch, set `GIT_BRANCH`, e.g. `make sanctum-new GIT_BRANCH=master`.
 
-Semua command memakai branch `uat` untuk backend dan frontend secara default (workers selalu `master`). Untuk branch lain, set `GIT_BRANCH`, mis. `GIT_BRANCH=master ./setup.sh` atau `make sanctum-new GIT_BRANCH=master`.
+> Note: `make sanctum` / `make sanctum-new` switch every repository to its tracked branch, so you leave any feature branch you were on. Unlike `setup.sh`, they do not stash your local edits in `frontend/` and `workers/`, so `git pull` stops if upstream changed the same files. Use `./setup.sh` to update, or `make sanctum-dev` / `make sanctum-new-dev` while you have local work.
 
 ---
 
 ## 📦 Dependency Changes
 
-`node_modules` backend dan workers di-install di host lalu di-bind-mount ke container, jadi perubahan dependency tidak perlu rebuild maupun restart seluruh environment. Cukup install di host, lalu restart container yang terdampak saja. Command di bawah melakukan keduanya: memakai Node.js version yang benar, dan hanya me-restart container yang sedang jalan.
+The backend and workers `node_modules` are installed on the host and bind-mounted into the containers, so dependency changes need no rebuild and no restart of the whole environment. Install on the host, then restart only the affected containers. The commands below do both: they use the correct Node.js version, and they restart only the containers that are running.
 
-Frontend berbeda: binary native Vite (esbuild, rollup) yang di-build di macOS tidak bisa jalan di container Alpine, jadi `node_modules` frontend ada di dalam container dan `npm` dijalankan di sana. Container frontend harus sedang jalan.
+The frontend is different: Vite's native binaries (esbuild, rollup) built on macOS do not run in the Alpine container, so the frontend's `node_modules` lives inside the container and `npm` runs there. The frontend container must be running.
 
-| Task                                                                 | Command                                                               |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Install setelah `package.json` berubah (mis. setelah pull)           | `make deps-backend` / `make deps-workers` / `make deps-frontend`      |
-| Tambah atau upgrade library                                          | `make deps-backend ARGS="install lodash"`                             |
-| Hapus library                                                        | `make deps-backend ARGS="uninstall lodash"`                           |
-| Update `sociolla-core` dan `metric-collector` ke commit terbaru       | `make update-sociolla-core` (backend dan workers)                     |
-| Restart saja (setelah menjalankan `npm` sendiri)                     | `make restart-backend` / `make restart-workers` / `make restart-frontend` |
-| Hapus volume `node_modules` lama backend/worker-send-email (sekali, setelah update ke versi bind-mount) | `make clean-old-volumes` |
+| Task                                                        | Command                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Install after `package.json` changed (e.g. after a pull)    | `make deps-backend` / `make deps-workers` / `make deps-frontend`          |
+| Add or upgrade a library                                    | `make deps-backend ARGS="install lodash"`                                 |
+| Remove a library                                            | `make deps-backend ARGS="uninstall lodash"`                               |
+| Update `sociolla-core` and `metric-collector` to their latest commit | `make update-sociolla-core` (backend and workers)                |
+| Restart only (after running `npm` yourself)                 | `make restart-backend` / `make restart-workers` / `make restart-frontend` |
+| Remove the old backend/worker-send-email `node_modules` volumes (once, after updating to the bind-mount setup) | `make clean-old-volumes` |
 
-`ARGS` bekerja sama untuk `deps-workers` dan `deps-frontend`. Perubahan backend me-restart `backend` dan `worker-export-data`; workers me-restart `worker-send-email`; frontend me-restart `frontend`. Command ini memakai `docker compose` jika tersedia, kalau tidak `docker-compose`, dan bisa dijalankan dari folder mana saja dengan `make -C <project-root> ...`.
+`ARGS` works the same way with `deps-workers` and `deps-frontend`. Backend changes restart `backend` and `worker-export-data`, workers changes restart `worker-send-email`, and frontend changes restart `frontend`. These commands use `docker compose` when it is available and fall back to `docker-compose` otherwise, and they can be run from any folder with `make -C <project-root> ...`.
 
-`make clean-old-volumes` menghapus container `backend` dan `worker-send-email` yang masih memakai volume anonim `/app/node_modules` lama, lalu volume-nya. Container dibuat ulang saat stack dijalankan. Volume `node_modules` frontend, data Redis dan RabbitMQ tidak tersentuh. `./setup.sh` juga menjalankan ini otomatis sebelum start.
+`make clean-old-volumes` removes the `backend` and `worker-send-email` containers that still use an old anonymous `/app/node_modules` volume, then those volumes. The containers are recreated when the stack starts. The frontend `node_modules` volume and the Redis and RabbitMQ data are not affected. `./setup.sh` runs this automatically before starting the containers.
 
-> Catatan: dependency backend/workers dengan native code harus punya prebuild untuk Linux (musl), karena `node_modules` dari macOS dipakai di container Linux. Contoh: `bcrypt` sudah menyertakan prebuild `linux-*-musl`.
+> Note: Backend and workers dependencies with native code must ship a Linux (musl) prebuild, because the `node_modules` installed on macOS are used in the Linux containers. For example, `bcrypt` includes `linux-*-musl` prebuilds.
 
 ---
 
 ## 🛠 Logs & Debugging
 
-Lalu buka [http://localhost:15674](http://localhost:15674)
-(default login: `guest` / `guest`).
+```bash
+docker compose -f docker-compose.dev.yml logs -f backend         # follow one service
+docker compose -f docker-compose.dev.yml restart worker-send-email
+```
+
+(Use `docker-compose` instead of `docker compose` on older Docker versions.)
+
+Check queues and messages in the RabbitMQ management UI at [http://localhost:15674](http://localhost:15674) (default login: `guest` / `guest`).
+
+After switching branches in `backend/`, restart the `worker-export-data` container too, because it runs the backend code.
 
 ---
 
-## ✅ Rekomendasi Workflow
+## ✅ Manual Setup
 
-1. Install Node.js, NVM (Node Version Manager), Docker dan Git di local. Jalankan cek version ini:
+`./setup.sh` runs these steps for you. Follow them by hand only if you cannot use the script.
+
+1. Install Node.js, NVM (Node Version Manager), Docker, Git, rsync and make. Check their versions:
 
    ```bash
    node -v
@@ -103,11 +138,21 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
    git -v
    ```
 
-   → Pastikan Node.js, NVM, Docker dan Git sudah terinstall di local
+   NVM is used to switch between the Node.js versions this project needs: **v22.23.4** for the backend and workers, and **v16.14.2** for the frontend. NVM must be installed at `~/.nvm` (the Makefile loads `~/.nvm/nvm.sh`). Install both versions:
 
-   NVM (Node Version Manager) ini digunakan untuk bisa switch ke Node version yang ingin digunakan
+   ```bash
+   nvm install 22.23.4
+   nvm install 16.14.2
+   ```
 
-2. Jalankan ini:
+   Your SSH key must have access to the Sociolla Bitbucket repositories. Bitbucket's SSH host is `ssh.bitbucket.org` (the old host `bitbucket.org` no longer accepts SSH connections). If you have clones with `git@bitbucket.org:` remotes, you can redirect them by adding this to `~/.ssh/config`:
+
+   ```
+   Host bitbucket.org
+     HostName ssh.bitbucket.org
+   ```
+
+2. Clone this repository and switch to the `feature/sanctum-dockerize` branch:
 
    ```bash
    git clone git@github.com:batosayjeycode/jarvis-dockerize.git
@@ -115,9 +160,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
    git checkout feature/sanctum-dockerize
    ```
 
-   → Ini adalah clone repo ini, lalu pindah ke folder clone, kemudian pilih branch "feature/sanctum-dockerize"
-
-3. Jalankan ini:
+3. Clone `sanctum-api` and copy it into the `backend` folder:
 
    ```bash
    git clone git@ssh.bitbucket.org:Sociolla/sanctum-api.git backend-temp
@@ -125,9 +168,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
    rm -rf backend-temp
    ```
 
-   → Ini adalah clone repo sanctum-api, lalu menimpa isi file yang ada di folder backend
-
-4. Jalankan ini:
+4. Clone `sanctum-web` and copy it into the `frontend` folder:
 
    ```bash
    git clone git@ssh.bitbucket.org:Sociolla/sanctum-web.git frontend-temp
@@ -135,9 +176,7 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
    rm -rf frontend-temp
    ```
 
-   → Ini adalah clone repo sanctum-web, lalu menimpa isi file yang ada di folder frontend
-
-5. Jalankan ini:
+5. Clone `workers` and copy it into the `workers` folder:
 
    ```bash
    git clone git@ssh.bitbucket.org:Sociolla/workers.git workers-temp
@@ -145,96 +184,90 @@ Lalu buka [http://localhost:15674](http://localhost:15674)
    rm -rf workers-temp
    ```
 
-   → Ini adalah clone repo workers, lalu timpa isi file yang ada di folder workers
-
-6. Cek node version dengan menjalankan ini:
-
-   ```bash
-   node -v
-   ```
-
-   → pastikan menggunakan node versi "**v16.14.2**"
-
-7. Jalankan ini:
+6. Set up the backend:
 
    ```bash
    cd backend
    git checkout uat
+   cd ..
    ```
 
-   Tidak perlu melakukan "npm install" di local folder backend karena sudah ditambahkan "npm install" pada file "Makefile"
+   Create `backend/.env` by copying the UAT `.env`, then adjust its values to match `backend/.env-local`.
 
-   Lalu Buat file ".env" di folder backend (copy paste dari .env uat), lalu sesuaikan isinya dengan yang ada di file ".env-local"
+   You do not need to run `npm install` yourself: `make sanctum` / `make sanctum-new` install the backend dependencies with Node.js 22.23.4.
 
-8. Jalankan ini:
+7. Set up the frontend:
 
    ```bash
-   cd ..
    cd frontend
    git checkout uat
+   cd ..
    ```
 
-   Tidak perlu melakukan "npm install" di local folder frontend (karna tidak support untuk copy paste folder node_modules), ini akan dilakukan di dalam Dockerfile di container
+   Do not run `npm install` in `frontend/` on your machine. The frontend dependencies are installed inside the Docker image, because Vite's native binaries built on macOS do not work in the container.
 
-   Cek file "config/default.env.js" di folder frontend, lalu sesuaikan isinya dengan yang ada di file "config/default-local.env.js"
+   Apply the local changes for Docker. Do not commit them to `sanctum-web`:
 
-   Cek file "config/web.env.js" di folder frontend, lalu sesuaikan isinya dengan yang ada di file "config/web-local.env.js"
+   - `config/default.env.js`: set `const ENV = ENV_LOCAL;`, and in the `if (ENV === "local")` block set ``MS_SANCTUM_API_URL = `http://localhost:7002`;`` (see `config/default-local.env.js`).
+   - `config/web.env.js`: right before the UAT `} else {` of the `if (NODE_ENV === "production")` block, add a local branch (see `config/web-local.env.js`):
 
-   Cek juga di file "package.json", lalu sesuaikan isinya dengan yang ada di file "package-local.json"
+     ```js
+     } else if (true) {
+       MS_SANCTUM_API_URL = `http://localhost:7002`;
+     ```
 
-   Cek juga di file ".dockerignore", lalu sesuaikan isinya dengan yang ada di file ".dockerignore-local"
+   - `package.json`: apply the values in `package-local.json` (the `serve` script must be `vite --port 8080 --host 0.0.0.0`).
+   - `.dockerignore`: remove the `package.json` and `package-lock.json` lines, because `Dockerfile.dev` copies them (see `.dockerignore-local`).
 
-   → Jika memakai `./setup.sh`, keempat penyesuaian di atas dilakukan otomatis.
-
-9. Jalankan ini:
+8. Set up the workers:
 
    ```bash
    cd workers
    git checkout master
+   cd ..
    ```
 
-   Tidak perlu melakukan "npm install" di local folder backend karena sudah ditambahkan "npm install" pada file "Makefile"
+   Create `workers/.env` by copying the UAT `.env`, then adjust its values to match `workers/.env-local`.
 
-   Lalu Buat file ".env" di folder backend (copy paste dari .env uat), lalu sesuaikan isinya dengan yang ada di file ".env-local"
+   On the `master` (production) branch, the local MongoDB access is read-only, so every MongoDB insert/update in `send-email/index.js` must be commented out for the send-email worker to run. Use `send-email/index-local-prod.js` as the reference (you can copy it over `send-email/index.js`). Do not commit this change to `workers`.
 
-   Cek file "send-email/index.js", pada branch master (prod) kita hanya diberikan access readonly di Mongodb, sehingga proses insert / update pada script untuk Mongodb harus di-comment/di nonaktifkan agar proses send email bisa berjalan dengan baik. Sesuaikan isinya dengan yang ada di file "send-email/index-local-prod.js"
+   You do not need to run `npm install` yourself: `make sanctum` / `make sanctum-new` install the workers dependencies with Node.js 22.23.4.
 
-   Noted: Jika melakukan git switch branch di folder backend, jangan lupa service "workers" ini di-restart di Docker ya
+9. Pull the Docker images used by `docker-compose.dev.yml` and the `Dockerfile.dev` files:
 
-10. Jalankan:
+   ```bash
+   docker pull redis:6
+   docker pull rabbitmq:3-management
+   docker pull node:16.14.2-alpine
+   docker pull node:22.23.4-alpine
+   ```
 
-```bash
-docker pull redis:6
-docker pull rabbitmq:3-management
-docker pull node:16.14.2-alpine
-```
-
-→ Ini dilakukan untuk download image Docker yang digunakan terlebih dahulu. Image ini digunakan di file docker-compose.dev.yml dan Dockerfile
-
-11. Jalankan:
-
-    untuk Docker version lama, menggunakan perintah `docker-compose`. Jalankan ini:
+10. If you set up this project before `node_modules` was bind-mounted, remove the old `node_modules` volumes once:
 
     ```bash
-    cd ..
-    make sanctum
+    make clean-old-volumes
     ```
 
-    atau untuk Docker version terbaru, menggunakan perintah `docker compose`, bukan `docker-compose`. Jalankan ini:
+11. Install the dependencies and start the containers from the project root.
+
+    For newer Docker versions (`docker compose`):
 
     ```bash
-    cd ..
     make sanctum-new
     ```
 
-    → Pindah ke root folder, kemudian jalankan container
+    For older Docker versions (`docker-compose`):
+
+    ```bash
+    make sanctum
+    ```
+
+    Then open the [URLs](#-quick-start) listed above.
 
 ---
 
-⚡ Dengan setup ini:
+⚡ With this setup:
 
-- Redis & RabbitMQ hanya internal (lebih aman)
-- Backend & Frontend bisa auto update dari branch `uat`
-- Development & Production environment bisa dipilih dengan mudah
-
----
+- Redis and RabbitMQ are internal only (more secure); only the RabbitMQ management UI is exposed
+- The backend and frontend update from the `uat` branch (or any branch set with `GIT_BRANCH`)
+- Code changes reload automatically, and dependency changes need no rebuild
