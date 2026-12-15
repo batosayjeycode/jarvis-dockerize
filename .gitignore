@@ -28,6 +28,9 @@
 /workers/send-email/*
 !/workers/send-email/index-local-prod.js
 
+# --- Host ports chosen by setup.sh (read by docker compose) ---
+/.env
+
 # --- Claude Code local settings ---
 .claude/settings.local.json
 

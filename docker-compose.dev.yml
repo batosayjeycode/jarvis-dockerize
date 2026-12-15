@@ -13,7 +13,7 @@ services:
       dockerfile: Dockerfile.dev
     container_name: sanctum_backend
     ports:
-      - "7002:7001"
+      - "${SANCTUM_BACKEND_PORT:-7002}:7001"
     volumes:
       - ./backend:/app
     mem_limit: 600m
@@ -76,7 +76,7 @@ services:
       dockerfile: Dockerfile.dev
     container_name: sanctum_frontend
     ports:
-      - "8084:8080"
+      - "${SANCTUM_FRONTEND_PORT:-8084}:8080"
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -96,7 +96,7 @@ services:
     image: rabbitmq:3-management
     container_name: sanctum_rabbitmq
     ports:
-      - "15674:15672"
+      - "${SANCTUM_RABBITMQ_UI_PORT:-15674}:15672"
     restart: unless-stopped
     networks:
       - internal-net

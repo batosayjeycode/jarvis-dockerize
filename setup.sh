@@ -6,6 +6,7 @@
 #   ./setup.sh                    Run the full setup and start the containers
 #   ./setup.sh --no-start         Run the setup without starting the containers
 #   ./setup.sh --check-conflicts  Only check container names and ports for conflicts
+#                                 (reports the free port a full run would use)
 #   ./setup.sh --clean-old-volumes
 #                                 Only remove old node_modules volumes (also: make clean-old-volumes)
 #   ./setup.sh --help             Show this help
@@ -19,6 +20,10 @@
 #
 # Local edits made for Docker (frontend config, workers send-email) are stashed
 # around `git pull` and applied again afterwards. Never commit them upstream.
+#
+# Host ports in use are replaced by the next free port, saved in .env at the
+# project root (docker compose reads it). Override with SANCTUM_FRONTEND_PORT,
+# SANCTUM_BACKEND_PORT or SANCTUM_RABBITMQ_UI_PORT.
 #
 # The script is safe to re-run: setup steps that are already done are skipped,
 # but dependencies are reinstalled on every run.
@@ -48,9 +53,16 @@ DOCKER_IMAGES=(
 
 # Must match docker-compose.dev.yml.
 CONTAINER_NAMES="sanctum_backend sanctum_worker_export_data sanctum_worker_send_email sanctum_frontend sanctum_redis sanctum_rabbitmq"
-FRONTEND_PORT=8084
-BACKEND_PORT=7002
-RABBITMQ_UI_PORT=15674
+
+# Host ports. docker-compose.dev.yml reads them from the root .env file (the
+# defaults below apply when it has no value). When a port is taken, setup.sh
+# picks the next free one and saves it to .env, so `make sanctum*` uses it too.
+# Precedence: environment variable > .env > default.
+PORTS_FILE="$ROOT_DIR/.env"
+DEFAULT_FRONTEND_PORT=8084
+DEFAULT_BACKEND_PORT=7002
+DEFAULT_RABBITMQ_UI_PORT=15674
+PORT_SEARCH_RANGE=100
 
 # Files edited locally for Docker, relative to their repo.
 FRONTEND_LOCAL_FILES=(config/default.env.js config/web.env.js package.json .dockerignore)
@@ -90,7 +102,7 @@ confirm() {
   [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
 }
 
-usage() { sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,29p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # Overwrites a file in place, keeping its permissions.
 replace_file() { cat "$2" > "$1"; rm -f "$2"; }
@@ -101,24 +113,86 @@ replace_file() { cat "$2" > "$1"; rm -f "$2"; }
 
 COMPOSE_PROJECT="$(basename "$ROOT_DIR" | tr '[:upper:]' '[:lower:]')"
 
+# lsof without sudo does not see listeners of other users (e.g. root), so a
+# connect test on localhost is done as well.
 port_listening() {
-  if command -v lsof >/dev/null 2>&1; then
-    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; then
+    return 0
+  fi
+  command -v nc >/dev/null 2>&1 && nc -z -w 1 127.0.0.1 "$1" >/dev/null 2>&1
+}
+
+# read_saved_port KEY: prints KEY's value from .env, if it is a valid port.
+read_saved_port() {
+  local value
+  [[ -f "$PORTS_FILE" ]] || return 0
+  value="$(grep -E "^$1=" "$PORTS_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"' \r")" || true
+  [[ "$value" =~ ^[0-9]+$ ]] && (( value > 0 && value < 65536 )) && echo "$value"
+  return 0
+}
+
+# Loads the ports: environment variable, then .env, then the default.
+load_ports() {
+  FRONTEND_PORT="${SANCTUM_FRONTEND_PORT:-$(read_saved_port SANCTUM_FRONTEND_PORT)}"
+  BACKEND_PORT="${SANCTUM_BACKEND_PORT:-$(read_saved_port SANCTUM_BACKEND_PORT)}"
+  RABBITMQ_UI_PORT="${SANCTUM_RABBITMQ_UI_PORT:-$(read_saved_port SANCTUM_RABBITMQ_UI_PORT)}"
+  FRONTEND_PORT="${FRONTEND_PORT:-$DEFAULT_FRONTEND_PORT}"
+  BACKEND_PORT="${BACKEND_PORT:-$DEFAULT_BACKEND_PORT}"
+  RABBITMQ_UI_PORT="${RABBITMQ_UI_PORT:-$DEFAULT_RABBITMQ_UI_PORT}"
+}
+
+# Writes the ports to .env, keeping any other lines in it. Only rewrites the
+# file when a value changes.
+save_ports() {
+  local tmp
+  tmp="$(mktemp)"
+  {
+    if [[ -f "$PORTS_FILE" ]]; then
+      grep -vE "^SANCTUM_(FRONTEND|BACKEND|RABBITMQ_UI)_PORT=" "$PORTS_FILE" || true
+    else
+      echo "# Host ports for docker-compose.dev.yml, chosen by setup.sh. Edit to change them."
+    fi
+    echo "SANCTUM_FRONTEND_PORT=$FRONTEND_PORT"
+    echo "SANCTUM_BACKEND_PORT=$BACKEND_PORT"
+    echo "SANCTUM_RABBITMQ_UI_PORT=$RABBITMQ_UI_PORT"
+  } > "$tmp"
+  if [[ -f "$PORTS_FILE" ]] && cmp -s "$tmp" "$PORTS_FILE"; then
+    rm -f "$tmp"
   else
-    nc -z 127.0.0.1 "$1" >/dev/null 2>&1
+    mv "$tmp" "$PORTS_FILE"
+    ok "Saved the ports to .env (read by docker-compose.dev.yml)"
   fi
 }
 
-# Warns about names and ports used by other containers or processes. The names
-# and ports are fixed in docker-compose.dev.yml, so they are not changed here.
-# Returns 1 if a conflict was found.
+# find_free_port START TAKEN...: prints the first port from START upwards that
+# is not listening and not in TAKEN. Fails after PORT_SEARCH_RANGE tries.
+find_free_port() {
+  local port="$1" last=$(( $1 + PORT_SEARCH_RANGE )) taken
+  shift
+  for (( ; port <= last && port < 65536; port++ )); do
+    for taken in "$@"; do
+      [[ "$port" == "$taken" ]] && continue 2
+    done
+    port_listening "$port" || { echo "$port"; return 0; }
+  done
+  return 1
+}
+
+# Checks container names and host ports. A name used by another project is a
+# conflict (names are fixed in docker-compose.dev.yml). A port in use is
+# replaced by the next free port; with REASSIGN=false (--check-conflicts) it is
+# only reported. Returns 1 if a conflict is left.
 check_conflicts() {
+  local reassign="${1:-true}"
+  load_ports
+
   if [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT")" ]]; then
     ok "This stack is already running, so its names and ports are in use by itself. Skipping the check."
+    info "Ports: frontend $FRONTEND_PORT, backend $BACKEND_PORT, RabbitMQ UI $RABBITMQ_UI_PORT"
     return 0
   fi
 
-  local conflict=0 name project port label
+  local conflict=0 name project var label port new taken=()
   for name in $CONTAINER_NAMES; do
     project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$name" 2>/dev/null)" || continue
     if [[ "$project" != "$COMPOSE_PROJECT" ]]; then
@@ -128,15 +202,27 @@ check_conflicts() {
   done
   [[ $conflict -eq 0 ]] && ok "Container names (sanctum_*) are free"
 
-  for entry in "Frontend:$FRONTEND_PORT" "Backend:$BACKEND_PORT" "RabbitMQ UI:$RABBITMQ_UI_PORT"; do
-    label="${entry%%:*}"; port="${entry##*:}"
-    if port_listening "$port"; then
-      warn "$label port $port is already in use. Stop what uses it, or change the port in docker-compose.dev.yml."
-      conflict=1
-    else
+  for entry in "FRONTEND_PORT:Frontend" "BACKEND_PORT:Backend" "RABBITMQ_UI_PORT:RabbitMQ UI"; do
+    var="${entry%%:*}"; label="${entry#*:}"; port="${!var}"
+    # A port already given to another service of this stack counts as taken.
+    if ! port_listening "$port" && [[ " ${taken[*]-} " != *" $port "* ]]; then
       ok "$label port $port is free"
+      taken+=("$port")
+      continue
     fi
+    new="$(find_free_port "$port" "${taken[@]+"${taken[@]}"}")" ||
+      die "$label port $port is in use and no free port was found up to $(( port + PORT_SEARCH_RANGE ))."
+    if [[ "$reassign" == true ]]; then
+      warn "$label port $port is already in use. Using port $new instead."
+      printf -v "$var" '%s' "$new"
+    else
+      warn "$label port $port is already in use. ./setup.sh would use port $new instead."
+      conflict=1
+    fi
+    taken+=("$new")
   done
+
+  [[ "$reassign" == true ]] && save_ports
   return $conflict
 }
 
@@ -199,7 +285,7 @@ done
 if [[ "$CHECK_ONLY" == true ]]; then
   step "Checking container names and ports for conflicts"
   docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker and try again."
-  check_conflicts || exit 1
+  check_conflicts false || exit 1
   exit 0
 fi
 
@@ -258,7 +344,7 @@ fi
 
 step "Checking container names and ports for conflicts"
 if ! check_conflicts; then
-  confirm "Conflicts found. Continue anyway?" || die "Resolve the conflicts above and re-run ./setup.sh."
+  confirm "Container name conflicts found. Continue anyway?" || die "Remove the containers above and re-run ./setup.sh."
 fi
 
 # ---------------------------------------------------------------------------
@@ -571,6 +657,7 @@ remove_old_node_modules_volumes
 if [[ "$START_CONTAINERS" == false ]]; then
   step "Setup complete"
   info "Start the containers with: make $MAKE_TARGET"
+  info "Ports: frontend $FRONTEND_PORT, backend $BACKEND_PORT, RabbitMQ UI $RABBITMQ_UI_PORT (saved in .env)"
   exit 0
 fi
 

@@ -53,7 +53,7 @@ git checkout feature/sanctum-dockerize
 | -------------------------------- | ------------------------------------------------------------------ |
 | `./setup.sh`                     | Run the full setup and start the containers                        |
 | `./setup.sh --no-start`          | Run the setup without starting the containers                      |
-| `./setup.sh --check-conflicts`   | Only check that the container names and ports are free             |
+| `./setup.sh --check-conflicts`   | Only check that the container names and ports are free (shows the port a full run would use instead) |
 | `./setup.sh --clean-old-volumes` | Only remove old `node_modules` volumes (same as `make clean-old-volumes`) |
 | `./setup.sh --help`              | Show the help                                                      |
 
@@ -61,11 +61,13 @@ The backend and frontend use the `uat` branch by default; workers always use `ma
 
 The script is safe to re-run. Steps that are already done are skipped, dependencies are reinstalled, and your local Docker edits in `frontend/` and `workers/` are stashed before `git pull` and applied again afterwards.
 
-URLs:
+URLs (default ports):
 
 - Frontend → [http://localhost:8084](http://localhost:8084)
 - Backend → [http://localhost:7002](http://localhost:7002)
 - RabbitMQ management UI → [http://localhost:15674](http://localhost:15674) (login: `guest` / `guest`)
+
+If one of these ports is already in use, `setup.sh` picks the next free port (e.g. `8085`), saves it in `.env` at the project root and points the frontend config at the backend port it chose. `docker-compose.dev.yml` reads `.env`, so `make sanctum*` uses the same ports, and the script prints the final URLs. To choose a port yourself, edit `.env` or run e.g. `SANCTUM_FRONTEND_PORT=9000 ./setup.sh`. The variables are `SANCTUM_FRONTEND_PORT`, `SANCTUM_BACKEND_PORT` and `SANCTUM_RABBITMQ_UI_PORT`. Container names (`sanctum_*`) are still fixed: if another project uses one, `setup.sh` asks before continuing.
 
 ---
 
