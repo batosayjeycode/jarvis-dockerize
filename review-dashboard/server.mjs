@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findPrsByJiraKey, getPr, hasCredentials } from './bitbucket.mjs';
+import { loadConfig, missingClones } from './config.mjs';
 import { parseLink } from './lib.mjs';
 import { listSkills } from './skills.mjs';
 import { TaskManager } from './tasks.mjs';
@@ -16,11 +17,11 @@ const PORT = Number(process.env.REVIEW_DASHBOARD_PORT) || 4747;
 const MAX_LIMIT = 6;
 const expand = (p) => p.replace(/^~(?=\/)/, HOME);
 
-const config = JSON.parse(await readFile(path.join(HERE, 'config.json'), 'utf8'));
-for (const repo of Object.values(config.repos)) repo.clone = expand(repo.clone);
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-if (config.effort && !EFFORTS.includes(config.effort)) {
-	console.error(`"effort" in config.json must be one of: ${EFFORTS.join(', ')}.`);
+let config;
+try {
+	config = loadConfig(HERE, ROOT, HOME);
+} catch (error) {
+	console.error(error.message);
 	process.exit(1);
 }
 const reviewNames = new Set(Object.values(config.repos).map((r) => r.skill));
@@ -204,6 +205,10 @@ await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
 await manager.load();
 console.log(`Review dashboard: http://localhost:${PORT}`);
 if (!hasCredentials()) console.warn('BITBUCKET_EMAIL and BITBUCKET_API_TOKEN are not set, so PRs cannot be fetched.');
+
+for (const [repo, { clone }] of missingClones(config)) {
+	console.warn(`No clone of ${repo} at ${clone}, so its reviews will only see the diff. Set the path in review-dashboard/config.local.json.`);
+}
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {

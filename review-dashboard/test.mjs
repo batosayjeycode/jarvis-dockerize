@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { loadConfig, missingClones } from './config.mjs';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
 import { extractComments, shareText } from './public/share.js';
@@ -83,6 +84,28 @@ test('project skills and commands are found, installed for a run, and overridden
 		await installSkill(skills[0], path.join(root, 'run'));
 		await installSkill(skills[2], path.join(root, 'run'));
 		for (const file of ['skills/review-pr-a/SKILL.md', 'skills/review-pr-a/references/list.md', 'commands/other.md']) assert.ok(existsSync(path.join(root, 'run/.claude', file)));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('config.local.json overrides clone paths only, and mistakes are explained', () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const write = (name, value) => writeFileSync(path.join(root, name), typeof value === 'string' ? value : JSON.stringify(value));
+	const load = () => loadConfig(root, '/work/project', '/home/me');
+	try {
+		write('config.json', { model: 'shared', effort: 'high', repos: { a: { skill: 's', clone: 'backend' }, b: { skill: 's', clone: '../other/b' }, c: { skill: 's', clone: 'c' } } });
+		const clones = () => Object.values(load().repos).map((r) => r.clone);
+		assert.deepEqual(clones(), ['/work/project/backend', '/work/other/b', '/work/project/c']);
+		write('config.local.json', { model: 'mine', clones: { b: '~/b', c: root } });
+		assert.deepEqual(clones(), ['/work/project/backend', '/home/me/b', root]);
+		assert.equal(load().model, 'shared');
+		mkdirSync(path.join(root, '.git'));
+		assert.deepEqual(missingClones(load()).map(([repo]) => repo), ['a', 'b']);
+		write('config.local.json', { clones: { typo: '/x' } });
+		assert.throws(load, /Unknown repo "typo".*a, b, c/);
+		write('config.local.json', '{ bad');
+		assert.throws(load, /Could not read config\.local\.json/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

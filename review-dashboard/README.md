@@ -30,6 +30,29 @@ Avoid `kill -9`. It skips the cleanup and can leave reviews running in the backg
 REVIEW_DASHBOARD_PORT=4800 make review-dashboard
 ```
 
+## Set your clone paths
+
+Reviews need a local clone of each repo to read the full code. Without one, a review only sees the diff and can miss problems in calling code.
+
+| Repo | Default path |
+| --- | --- |
+| `jarvis-api`, `jarvis-web` | `backend/` and `frontend/` in this project |
+| `sanctum-api`, `sanctum-web`, `workers` | `backend/`, `frontend/` and `workers/` in `../sanctum-development`, next to this project |
+
+If yours are somewhere else, create `review-dashboard/config.local.json` with only the paths that differ, then restart the dashboard. Git ignores this file.
+
+```json
+{
+  "clones": {
+    "sanctum-api": "~/projects/sanctum/backend",
+    "sanctum-web": "~/projects/sanctum/frontend",
+    "workers": "~/projects/sanctum/workers"
+  }
+}
+```
+
+Paths can be absolute, start with `~/`, or be relative to the project root. The dashboard lists any missing clones in the terminal when it starts.
+
 ## Using it
 
 - **Links:** paste one or more Bitbucket PR links, Jira links or Jira keys. See [Reviewing several PRs](#reviewing-several-prs).
@@ -95,7 +118,8 @@ The list is read from `.claude/` in this project and in your home folder. If bot
 
 | Setting | Purpose |
 | --- | --- |
-| `config.json`: `repos` | Maps each repo to its skill and local clone |
+| `config.json`: `repos` | Maps each repo to its skill and default clone path |
+| `config.local.json`: `clones` | Your own clone paths. See [Set your clone paths](#set-your-clone-paths) |
 | `config.json`: `model`, `effort` | Used for every review, so results are comparable between developers. Each review shows the model it ran on. Remove them to use your own Claude Code defaults. Effort is `low`, `medium`, `high`, `xhigh` or `max` |
 | `REVIEW_DASHBOARD_PORT` | Port, 4747 by default |
 | `REVIEW_DASHBOARD_DATA` | Where reports are kept, `~/.cache/jarvis-review-dashboard` by default |

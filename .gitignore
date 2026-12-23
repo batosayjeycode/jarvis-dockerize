@@ -17,6 +17,9 @@
 # Claude Code: keep shared config, ignore personal settings
 /.claude/settings.local.json
 
+# Review dashboard: personal clone paths
+/review-dashboard/config.local.json
+
 # backend/ (jarvis-api is cloned here; keep only the Docker setup files)
 /backend/*
 !/backend/.env-local
