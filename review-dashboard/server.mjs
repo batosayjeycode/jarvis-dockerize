@@ -18,6 +18,11 @@ const expand = (p) => p.replace(/^~(?=\/)/, HOME);
 
 const config = JSON.parse(await readFile(path.join(HERE, 'config.json'), 'utf8'));
 for (const repo of Object.values(config.repos)) repo.clone = expand(repo.clone);
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+if (config.effort && !EFFORTS.includes(config.effort)) {
+	console.error(`"effort" in config.json must be one of: ${EFFORTS.join(', ')}.`);
+	process.exit(1);
+}
 const reviewNames = new Set(Object.values(config.repos).map((r) => r.skill));
 
 const manager = new TaskManager({
@@ -27,6 +32,8 @@ const manager = new TaskManager({
 	projectRoot: ROOT,
 	memoryDir: path.join(HOME, '.claude/projects', ROOT.replace(/[^a-zA-Z0-9]/g, '-'), 'memory'),
 	repos: config.repos,
+	model: config.model,
+	effort: config.effort,
 	limit: 3,
 	claudeBin: process.env.CLAUDE_BIN || 'claude',
 });

@@ -95,7 +95,8 @@ The list is read from `.claude/` in this project and in your home folder. If bot
 
 | Setting | Purpose |
 | --- | --- |
-| `config.json` | Maps each repo to its skill and local clone |
+| `config.json`: `repos` | Maps each repo to its skill and local clone |
+| `config.json`: `model`, `effort` | Used for every review, so results are comparable between developers. Each review shows the model it ran on. Remove them to use your own Claude Code defaults. Effort is `low`, `medium`, `high`, `xhigh` or `max` |
 | `REVIEW_DASHBOARD_PORT` | Port, 4747 by default |
 | `REVIEW_DASHBOARD_DATA` | Where reports are kept, `~/.cache/jarvis-review-dashboard` by default |
 | `CLAUDE_BIN` | Path to the `claude` CLI |

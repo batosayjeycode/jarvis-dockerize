@@ -160,7 +160,7 @@ function renderDetail() {
 			h('div', { class: 'row' }, badge(task), h('span', { class: 'time', 'data-time': task.id }, duration(task))),
 			h('h2', {}, task.title),
 			pr && h('p', { class: 'meta' }, `${pr.repo} #${pr.id} · ${pr.author} · ${pr.source} → ${pr.dest}${pr.state === 'OPEN' ? '' : ` · ${pr.state.toLowerCase()}`}`),
-			h('p', { class: 'meta' }, [`/${task.skill}`, findings(task)].filter(Boolean).join(' · ')),
+			h('p', { class: 'meta' }, [`/${task.skill}`, task.model && `${task.model}${task.effort ? ` (${task.effort} effort)` : ''}`, findings(task)].filter(Boolean).join(' · ')),
 			h('div', { class: 'actions' }, buttons),
 			h('p', { id: 'action-error', class: 'error', role: 'alert' })),
 		task.status === 'failed' ? h('p', { class: 'notice error' }, task.error) : '',

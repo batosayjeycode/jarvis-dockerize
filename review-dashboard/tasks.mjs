@@ -46,9 +46,9 @@ export class TaskManager extends EventEmitter {
 	#jobs = new Map(); // id -> { child, promise, cancelled }
 	#closing = false;
 
-	constructor({ dataDir, projectRoot, memoryDir, repos, limit, claudeBin }) {
+	constructor({ dataDir, projectRoot, memoryDir, repos, model, effort, limit, claudeBin }) {
 		super();
-		Object.assign(this, { dataDir, projectRoot, memoryDir, repos, limit, claudeBin });
+		Object.assign(this, { dataDir, projectRoot, memoryDir, repos, model, effort, limit, claudeBin });
 	}
 
 	#dir = (id) => path.join(this.dataDir, id);
@@ -211,6 +211,8 @@ export class TaskManager extends EventEmitter {
 			'--allowedTools', [JIRA_TOOLS, ...readable].join(','),
 			'--disallowedTools', DENIED,
 			'--append-system-prompt', rules,
+			...(this.model ? ['--model', this.model] : []),
+			...(this.effort ? ['--effort', this.effort] : []),
 		];
 		const env = { ...process.env };
 		for (const key of Object.keys(env)) {
@@ -239,7 +241,8 @@ export class TaskManager extends EventEmitter {
 					return;
 				}
 				if (event.type === 'system' && event.subtype === 'init') {
-					this.#update(task, { session: { id: sessionId, cwd } });
+					// The model is the one Claude Code reports, not just the one requested.
+					this.#update(task, { session: { id: sessionId, cwd }, model: event.model, effort: this.effort || null });
 				} else if (event.type === 'result') {
 					result = event;
 				}
