@@ -33,9 +33,27 @@ REVIEW_DASHBOARD_PORT=4800 make review-dashboard
 ## Using it
 
 - **Links:** paste one or more Bitbucket PR links, Jira links or Jira keys. If a ticket has several PRs, or none that are open, you choose which to review.
-- **Skill:** *Auto* picks the review skill mapped to the repo in `config.json`. The list is read from `.claude/` in this project and in your home folder.
+- **Skill:** leave it on *Auto* to review PRs. See [Choosing a skill](#choosing-a-skill).
 - **Run at once:** 1 to 6 reviews, 3 by default. The rest wait as Pending. All of them share your Claude usage limits.
 - **Posting comments:** the dashboard never posts. Use *Copy resume command* to continue that review in a terminal, where the skill asks which comments to post.
+
+## Choosing a skill
+
+Keep the default, *Auto (match the repo)*, for PR and Jira links. It picks the skill from the repo of each PR, so you can paste Jarvis and Sanctum links together. For a Jira link, it finds the ticket's PRs first and then matches each one.
+
+| Repo | Skill used |
+| --- | --- |
+| `jarvis-api`, `jarvis-web` | `review-pr` |
+| `sanctum-api`, `sanctum-web`, `workers` | `review-pr-sanctum` |
+
+Choose a skill manually only when:
+
+- **The repo isn't in the table.** *Auto* shows an error for it. Pick a skill for that one review, or add the repo to `config.json` so *Auto* handles it from then on.
+- **You want a different kind of skill**, such as `create-prd`. It runs read-only, so you get the result as text in the report. It takes your input as is, without looking up PRs.
+
+If you pick the wrong review skill for a repo, the review doesn't start and the dashboard tells you which skill to use.
+
+The list is read from `.claude/` in this project and in your home folder.
 
 ## How reviews stay separate
 
