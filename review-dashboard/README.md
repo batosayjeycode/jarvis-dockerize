@@ -122,7 +122,17 @@ Every PR review uses the same rules, whoever runs it. They live in this repo:
 
 **Your personal setup is left out.** PR reviews don't load your `~/.claude` settings, `CLAUDE.md`, skills, plugins, hooks or memory. If you sign in to Claude through `env` or `apiKeyHelper` in `~/.claude/settings.json`, export those variables in your shell instead.
 
-**Stay up to date** with `git pull` in this project. The dashboard compares your rules with the remote branch you track and warns you if they are behind or have changes you haven't pushed. It never pulls for you, and still lets you start a review.
+**Updates are automatic.** `make review-dashboard` first updates this project from the remote branch you track, then starts the dashboard and lists the new commits. This covers the whole project, not only the rules, but not `backend/` or `frontend/`, which are separate repos.
+
+It only updates when that can't affect your work. If you have uncommitted changes, or local commits as well as newer remote ones, it tells you and starts without updating. The same happens if you are offline. To turn updates off, set `REVIEW_DASHBOARD_NO_UPDATE=1`.
+
+While it runs, the dashboard warns you if:
+
+- **Your rules are out of date.** Restart it to update.
+- **It was updated while running**, for example by `git pull`. Restart it, because some rules only load at startup.
+- **Your rules have changes you haven't pushed.**
+
+You can still start a review, and its report records the warning.
 
 **Compare two reviews** by their *Review rules* code, such as `3fa91c02`. The same code means the same skill files, instructions, model and effort. Wording and minor findings can still vary between runs.
 
@@ -150,6 +160,7 @@ These guarantees cover reviews run from the dashboard. If you run `/review-pr` i
 | `config.local.json`: `clones` | Your own clone paths. See [Set your clone paths](#set-your-clone-paths) |
 | `config.json`: `model`, `effort` | Used for every review, so results are comparable between developers. Each review shows the model it ran on. Remove them to use your own Claude Code defaults. Effort is `low`, `medium`, `high`, `xhigh` or `max` |
 | `REVIEW_DASHBOARD_PORT` | Port, 4747 by default |
+| `REVIEW_DASHBOARD_NO_UPDATE` | Set to `1` to start without updating this project |
 | `REVIEW_DASHBOARD_DATA` | Where reports are kept, `~/.cache/jarvis-review-dashboard` by default |
 | `CLAUDE_BIN` | Path to the `claude` CLI |
 

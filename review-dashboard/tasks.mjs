@@ -47,13 +47,13 @@ export class TaskManager extends EventEmitter {
 	#jobs = new Map(); // id -> { child, promise, cancelled }
 	#closing = false;
 
-	constructor({ dataDir, projectRoot, memoryDir, rulePaths, repos, model, effort, limit, claudeBin }) {
+	constructor({ dataDir, projectRoot, memoryDir, rulePaths, needsRestart, repos, model, effort, limit, claudeBin }) {
 		super();
-		Object.assign(this, { dataDir, projectRoot, memoryDir, rulePaths, repos, model, effort, limit, claudeBin });
+		Object.assign(this, { dataDir, projectRoot, memoryDir, rulePaths, needsRestart, repos, model, effort, limit, claudeBin });
 	}
 
 	/** Whether this checkout has the team's latest review rules. */
-	rulesStatus = () => checkRules(this.projectRoot, this.rulePaths);
+	rulesStatus = async () => ({ ...(await checkRules(this.projectRoot, this.rulePaths)), restart: await this.needsRestart() });
 
 	#dir = (id) => path.join(this.dataDir, id);
 

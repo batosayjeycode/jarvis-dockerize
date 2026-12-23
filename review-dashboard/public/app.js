@@ -124,9 +124,9 @@ async function checkCommits() {
 }
 
 /** What makes these rules differ from the team's, or null. */
-function rulesProblem({ behind, edited, shared = true }) {
+function rulesProblem({ behind, edited, restart, shared = true }) {
 	if (!shared) return 'a personal skill was used, not the shared rules';
-	return [behind && 'newer rules were available on the remote', edited && 'the rules had local changes that were not pushed'].filter(Boolean).join(', and ') || null;
+	return [restart && 'the dashboard had not been restarted after an update', behind && 'newer rules were available on the remote', edited && 'the rules had local changes that were not pushed'].filter(Boolean).join('; ') || null;
 }
 
 function rulesView({ rules }) {
@@ -142,7 +142,8 @@ function rulesView({ rules }) {
 /** Warns before a review starts, while the rules can still be updated. */
 async function checkRules() {
 	const rules = await api('/rules').catch(() => ({}));
-	const text = rules.behind ? 'Your review rules are out of date. Run git pull in the project before reviewing.'
+	const text = rules.behind ? 'Your review rules are out of date. Restart the dashboard to update them.'
+		: rules.restart ? 'The dashboard was updated while it was running. Restart it to finish updating.'
 		: rules.edited ? 'Your review rules have local changes that are not pushed, so results may differ from your team.' : '';
 	$('rules').textContent = text;
 	$('rules').hidden = !text;

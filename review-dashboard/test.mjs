@@ -9,7 +9,7 @@ import { loadConfig, missingClones } from './config.mjs';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
 import { extractComments, shareText } from './public/share.js';
-import { checkRules, isolationArgs, rulesVersion } from './rules.mjs';
+import { checkRules, codeVersion, isolationArgs, rulesVersion, updateProject } from './rules.mjs';
 import { installSkill, listSkills } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
@@ -252,6 +252,72 @@ test('checkRules reports newer and local rule changes, and leaves refs alone', a
 		assert.deepEqual(await check(), { behind: 1, edited: true });
 		git(clone, 'checkout', '-q', '-b', 'local-only');
 		assert.match((await check()).error, /local-only does not track/);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('codeVersion changes with the code and config, not with tests or local paths', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const write = (name, text) => writeFileSync(path.join(root, name), text);
+	try {
+		write('config.json', '1');
+		write('tasks.mjs', '1');
+		const before = await codeVersion(root);
+		write('test.mjs', 'x');
+		write('config.local.json', 'x');
+		assert.equal(await codeVersion(root), before);
+		write('config.json', '2');
+		assert.notEqual(await codeVersion(root), before);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('updateProject fast-forwards, and never touches local work', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
+	const origin = path.join(root, 'origin');
+	const clone = path.join(root, 'clone');
+	const commit = (dir, file, text) => {
+		writeFileSync(path.join(dir, file), text);
+		git(dir, 'add', '.');
+		git(dir, 'commit', '-q', '-m', `${file} ${text}`);
+	};
+	const head = (dir) => git(dir, 'rev-parse', 'HEAD');
+	const unchanged = async (expected) => {
+		const before = [head(clone), git(clone, 'status', '--porcelain')];
+		assert.match((await updateProject(clone)).skipped, expected);
+		assert.deepEqual([head(clone), git(clone, 'status', '--porcelain')], before);
+	};
+	try {
+		execFileSync('git', ['init', '-q', '-b', 'main', origin]);
+		commit(origin, 'a', '1');
+		execFileSync('git', ['clone', '-q', origin, clone]);
+		assert.deepEqual(await updateProject(clone), { commits: [] });
+
+		commit(origin, 'a', '2');
+		writeFileSync(path.join(clone, 'untracked'), 'mine');
+		const { commits } = await updateProject(clone);
+		assert.equal(commits.length, 1);
+		assert.match(commits[0], /a 2$/);
+		assert.equal(head(clone), head(origin));
+
+		commit(origin, 'untracked', 'theirs');
+		await unchanged(/untracked/);
+		assert.equal(readFileSync(path.join(clone, 'untracked'), 'utf8'), 'mine');
+		rmSync(path.join(clone, 'untracked'));
+
+		writeFileSync(path.join(clone, 'a'), 'edited');
+		await unchanged(/uncommitted changes/);
+		git(clone, 'checkout', '-q', 'a');
+
+		commit(clone, 'b', 'mine');
+		await unchanged(/local commits/);
+		git(clone, 'remote', 'set-url', 'origin', path.join(root, 'missing'));
+		await unchanged(/./);
+		git(clone, 'checkout', '-q', '--detach');
+		await unchanged(/no branch/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

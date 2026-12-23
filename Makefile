@@ -104,6 +104,7 @@ clean-old-volumes:
 review-dashboard:
 	@$(NVM) && \
 	nvm use $(NODE_BACKEND) >/dev/null && \
+	node review-dashboard/update.mjs && \
 	exec node review-dashboard/server.mjs
 
 .PHONY: update-backend update-frontend jarvis jarvis-dev jarvis-new jarvis-new-dev \

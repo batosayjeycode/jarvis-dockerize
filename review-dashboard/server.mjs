@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { checkForNewCommits, findPrsByJiraKey, getPr, hasCredentials } from './bitbucket.mjs';
 import { loadConfig, missingClones } from './config.mjs';
 import { parseLink } from './lib.mjs';
+import { codeVersion } from './rules.mjs';
 import { listSkills } from './skills.mjs';
 import { TaskManager } from './tasks.mjs';
 
@@ -16,6 +17,9 @@ const HOME = os.homedir();
 const PORT = Number(process.env.REVIEW_DASHBOARD_PORT) || 4747;
 const MAX_LIMIT = 6;
 const expand = (p) => p.replace(/^~(?=\/)/, HOME);
+
+// Config and instructions are read once, so a later git pull only takes full effect after a restart.
+const loadedCode = await codeVersion(HERE);
 
 let config;
 try {
@@ -34,6 +38,7 @@ const manager = new TaskManager({
 	memoryDir: path.join(HOME, '.claude/projects', ROOT.replace(/[^a-zA-Z0-9]/g, '-'), 'memory'),
 	// Everything that decides how a PR is judged.
 	rulePaths: [...[...reviewNames].map((name) => `.claude/skills/${name}`), 'review-dashboard/config.json', 'review-dashboard/tasks.mjs'],
+	needsRestart: async () => (await codeVersion(HERE)) !== loadedCode,
 	repos: config.repos,
 	model: config.model,
 	effort: config.effort,
