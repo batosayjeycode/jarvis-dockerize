@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { checkForNewCommits, downloadPr } from './bitbucket.mjs';
 import { loadConfig, missingClones } from './config.mjs';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
@@ -107,6 +108,51 @@ test('config.local.json overrides clone paths only, and mistakes are explained',
 		write('config.local.json', '{ bad');
 		assert.throws(load, /Could not read config\.local\.json/);
 	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('reviews use the branch head when the PR is behind, and later commits are noticed', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const { fetch } = globalThis;
+	const env = { ...process.env };
+	Object.assign(process.env, { BITBUCKET_EMAIL: 'e', BITBUCKET_API_TOKEN: 't' });
+	const OLD = 'aaaaaaaaaaaa';
+	const NEW = 'bbbbbbbbbbbb';
+	let state = 'OPEN';
+	let head = `${NEW}${'0'.repeat(28)}`;
+	let urls = [];
+	globalThis.fetch = async (url) => {
+		const p = url.replace('https://api.bitbucket.org/2.0/repositories/W/r', '');
+		urls.push(p);
+		if (p === '/pullrequests/1') {
+			return Response.json({ id: 1, title: 't', state, source: { branch: { name: 'f/x' }, commit: { hash: OLD }, repository: { full_name: 'W/r' } }, destination: { branch: { name: 'uat' }, commit: { hash: 'dddddddddddd' } } });
+		}
+		if (p === '/refs/branches/f%2Fx') return head ? Response.json({ target: { hash: head, date: 'new-date' } }) : new Response('', { status: 404 });
+		if (p.startsWith('/commit/')) return Response.json({ date: 'old-date' });
+		return /\/diff(\/|$)/.test(p.split('?')[0]) ? new Response('diff') : Response.json({ values: [] });
+	};
+	const pr = { workspace: 'W', repo: 'r', id: 1 };
+	try {
+		const ahead = await downloadPr(pr, root);
+		assert.deepEqual([ahead.pr.commit, ahead.pr.commitDate, ahead.replaced], [NEW, 'new-date', OLD]);
+		assert.ok(urls.includes(`/diff/${NEW}..dddddddddddd?topic=true`));
+		assert.equal(JSON.parse(readFileSync(path.join(root, 'pr.json'), 'utf8')).source.commit.hash, NEW);
+
+		assert.deepEqual(await checkForNewCommits({ ...pr, commit: OLD }), { changed: true, commit: NEW, commitDate: 'new-date', reviewedDate: 'old-date' });
+		assert.equal((await checkForNewCommits({ ...pr, commit: NEW })).changed, false);
+
+		// A merged PR ignores its branch, and a missing branch falls back to the PR's own commit.
+		for (const setup of [() => { state = 'MERGED'; }, () => { state = 'OPEN'; head = null; }]) {
+			setup();
+			urls = [];
+			const plain = await downloadPr(pr, root);
+			assert.deepEqual([plain.pr.commit, plain.pr.commitDate, plain.replaced], [OLD, 'old-date', null]);
+			assert.ok(urls.includes('/pullrequests/1/diff'));
+		}
+	} finally {
+		globalThis.fetch = fetch;
+		process.env = env;
 		rmSync(root, { recursive: true, force: true });
 	}
 });

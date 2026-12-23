@@ -40,6 +40,40 @@ const toPr = (workspace, repo, d) => ({
 	commit: d.source.commit?.hash || null,
 });
 
+const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith(a));
+
+/**
+ * The newest commit of a PR. For an open PR this is the head of its branch, because Bitbucket can
+ * take a while to add a pushed commit to the PR itself. `pinned` is true when it came from the branch.
+ */
+async function newestCommit(workspace, repo, d) {
+	const base = `${API}/${workspace}/${repo}`;
+	const inRepo = d.source.repository?.full_name?.toLowerCase() === `${workspace}/${repo}`.toLowerCase();
+	if (d.state === 'OPEN' && inRepo) {
+		const branch = await get(`${base}/refs/branches/${encodeURIComponent(d.source.branch.name)}`).then((r) => r.json()).catch(() => null);
+		if (branch?.target?.hash) return { commit: branch.target.hash.slice(0, 12), commitDate: branch.target.date, pinned: true };
+	}
+	const commit = d.source.commit?.hash || null;
+	return { commit, commitDate: commit && (await commitDate(workspace, repo, commit)), pinned: false };
+}
+
+const commitDate = (workspace, repo, commit) =>
+	get(`${API}/${workspace}/${repo}/commit/${commit}`).then((r) => r.json()).then((c) => c.date, () => null);
+
+/** Compares the commit a review covered with the newest one on the PR. */
+export async function checkForNewCommits({ workspace, repo, id, commit, commitDate: known }) {
+	const d = await (await get(`${API}/${workspace}/${repo}/pullrequests/${id}`)).json();
+	const newest = await newestCommit(workspace, repo, d);
+	const changed = Boolean(newest.commit) && !sameCommit(newest.commit, commit);
+	return {
+		changed,
+		commit: newest.commit,
+		commitDate: newest.commitDate,
+		// Reviews saved by older versions have no date.
+		reviewedDate: known || (changed ? await commitDate(workspace, repo, commit) : newest.commitDate),
+	};
+}
+
 export async function getPr({ workspace, repo, id }) {
 	return toPr(workspace, repo, await (await get(`${API}/${workspace}/${repo}/pullrequests/${id}`)).json());
 }
@@ -62,12 +96,19 @@ export async function findPrsByJiraKey(workspace, repos, key) {
 /** Writes the same four files the skills' own `bb.sh fetch` produces. */
 export async function downloadPr({ workspace, repo, id }, outDir) {
 	const base = `${API}/${workspace}/${repo}/pullrequests/${id}`;
-	const [pr, diff, diffstat, comments] = await Promise.all([
-		get(base).then((r) => r.json()),
-		get(`${base}/diff`).then((r) => r.text()),
-		getAll(`${base}/diffstat?pagelen=100`),
+	const pr = await (await get(base)).json();
+	const { commit, commitDate, pinned } = await newestCommit(workspace, repo, pr);
+	// Asking for this exact commit keeps the diff and the checked-out source on the same version.
+	const spec = pinned && pr.destination.commit?.hash && `${commit}..${pr.destination.commit.hash}`;
+	const repoUrl = `${API}/${workspace}/${repo}`;
+	const [diff, diffstat, comments] = await Promise.all([
+		get(spec ? `${repoUrl}/diff/${spec}?topic=true` : `${base}/diff`).then((r) => r.text()),
+		getAll(spec ? `${repoUrl}/diffstat/${spec}?topic=true&pagelen=100` : `${base}/diffstat?pagelen=100`),
 		getAll(`${base}/comments?pagelen=100`),
 	]);
+	const listed = pr.source.commit?.hash;
+	const ahead = Boolean(listed) && !sameCommit(commit, listed);
+	if (ahead) pr.source.commit = { type: 'commit', hash: commit };
 	const json = (value) => JSON.stringify(value, null, 2);
 	await Promise.all([
 		writeFile(path.join(outDir, 'pr.json'), json(pr)),
@@ -75,5 +116,5 @@ export async function downloadPr({ workspace, repo, id }, outDir) {
 		writeFile(path.join(outDir, 'diffstat.json'), json(diffstat)),
 		writeFile(path.join(outDir, 'comments.json'), json(comments)),
 	]);
-	return toPr(workspace, repo, pr);
+	return { pr: { ...toPr(workspace, repo, pr), commit, commitDate }, replaced: ahead ? listed : null };
 }

@@ -172,7 +172,8 @@ export class TaskManager extends EventEmitter {
 		const dir = this.#dir(task.id);
 		await this.#step(task, 'Fetching the pull request from Bitbucket');
 		// Refreshed here because the PR may have moved while the task was queued.
-		const pr = await downloadPr(task.pr, dir);
+		const { pr, replaced } = await downloadPr(task.pr, dir);
+		if (replaced) await this.#step(task, `The branch is at ${pr.commit}, but the PR still lists ${replaced}. Reviewing ${pr.commit}`);
 		if (task.skillScope === 'project') await installSkill({ name: task.skill, dir: task.skillDir }, dir);
 		await this.#update(task, { pr, title: pr.title });
 		const clone = this.repos[pr.repo]?.clone;

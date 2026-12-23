@@ -78,6 +78,14 @@ Spaces or commas between links work too. Click *Start review* or press `Cmd+Ente
 - **Bad links don't block the others.** The valid ones start, and any that fail stay in the box with the reason shown.
 - **Duplicates are caught.** A PR that is already queued or running is not started twice.
 
+## Checking which commit was reviewed
+
+Each review shows its commit, when that commit was made and when the review started. Opening a finished review also checks Bitbucket: you see either *latest commit* or *New commits since this review*.
+
+*Review again* fetches the PR again and adds a new review to the list. The old report stays as it was.
+
+For an open PR, a review uses the newest commit on the branch, even if Bitbucket has not added it to the PR yet. Commits the developer has not pushed can't be seen. Only the PR's own repo is fetched, so lookups in other repos use your local clones as they are.
+
 ## Sharing a review with the developer
 
 Open a finished review and go to the *Share* tab. It shows only the draft comments. Untick any you don't want, such as nits, then click *Copy comments* and paste the text into Slack, Bitbucket or Jira.

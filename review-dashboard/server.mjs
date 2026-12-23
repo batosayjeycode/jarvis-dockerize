@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findPrsByJiraKey, getPr, hasCredentials } from './bitbucket.mjs';
+import { checkForNewCommits, findPrsByJiraKey, getPr, hasCredentials } from './bitbucket.mjs';
 import { loadConfig, missingClones } from './config.mjs';
 import { parseLink } from './lib.mjs';
 import { listSkills } from './skills.mjs';
@@ -166,11 +166,14 @@ async function handle(req, res) {
 		return send(200, { limit });
 	}
 
-	const [, id, action] = pathname.match(/^\/api\/tasks\/([\w-]+)(?:\/(cancel|retry))?$/) || [];
+	const [, id, action] = pathname.match(/^\/api\/tasks\/([\w-]+)(?:\/(cancel|retry|latest))?$/) || [];
 	const task = id && manager.get(id);
 	if (!task) return send(404, { error: 'Not found' });
 	if (req.method === 'GET' && !action) return send(200, { task, log: manager.log(id), report: await manager.report(id) });
-	if (req.method === 'POST' && action) {
+	if (req.method === 'GET' && action === 'latest' && task.pr?.commit) {
+		return send(200, await checkForNewCommits(task.pr).catch((error) => ({ error: error.message })));
+	}
+	if (req.method === 'POST' && (action === 'cancel' || action === 'retry')) {
 		await readBody(req);
 		if (action === 'cancel') {
 			await manager.cancel(id);

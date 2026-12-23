@@ -50,6 +50,9 @@ function findings(task) {
 	return [s.verdict, parts.join(', ') || (s.verdict ? 'no findings' : null)].filter(Boolean).join(' · ');
 }
 
+const shortHash = (commit) => commit.slice(0, 7);
+const when = (date) => new Date(date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 // ---- Task list ----
 
 function renderFilters() {
@@ -84,7 +87,7 @@ function card(task) {
 		h('a', { href: `#/${task.id}`, 'data-id': task.id, 'aria-current': state.selected === task.id ? 'true' : null },
 			h('span', { class: 'row' }, badge(task), h('span', { class: 'time', 'data-time': task.id }, duration(task))),
 			h('span', { class: 'title' }, task.title),
-			h('span', { class: 'meta' }, task.pr ? `${task.pr.repo} #${task.pr.id} · ${task.pr.author}` : task.skill),
+			h('span', { class: 'meta' }, task.pr ? [`${task.pr.repo} #${task.pr.id}`, task.status === 'completed' && task.pr.commit && shortHash(task.pr.commit), task.pr.author].filter(Boolean).join(' · ') : task.skill),
 			h('span', { class: 'line', 'data-line': task.id }, line || '')));
 }
 
@@ -106,6 +109,34 @@ async function openTask(id) {
 		return;
 	}
 	renderDetail();
+	checkCommits();
+}
+
+/** Asks Bitbucket whether the PR has moved on since the selected review. */
+async function checkCommits() {
+	const { detail } = state;
+	if (detail?.task.status !== 'completed' || !detail.task.pr?.commit) return;
+	const latest = await api(`/tasks/${detail.task.id}/latest`).catch((error) => ({ error: error.message }));
+	if (state.detail !== detail) return;
+	detail.latest = latest;
+	// Only this part is replaced, so a text selection in the report is kept.
+	$('revision')?.replaceWith(revisionView(detail));
+}
+
+function revisionView({ task, latest }) {
+	const { pr } = task;
+	if (!pr?.commit || task.status === 'pending') return h('div', { id: 'revision' });
+	const date = pr.commitDate || latest?.reviewedDate;
+	const status = !latest ? null : latest.error ? 'could not check for newer commits' : latest.changed ? null : 'latest commit';
+	return h('div', { id: 'revision', role: 'status' },
+		h('p', { class: 'meta' }, [
+			`Commit ${shortHash(pr.commit)}${date ? ` from ${when(date)}` : ''}`,
+			task.startedAt && `review started ${when(task.startedAt)}`,
+			status,
+		].filter(Boolean).join(' · ')),
+		latest?.changed ? h('p', { class: 'notice stale' },
+			h('b', {}, 'New commits since this review. '),
+			`The PR is now at ${shortHash(latest.commit)}${latest.commitDate ? ` from ${when(latest.commitDate)}` : ''}. Click Review again to cover it.`) : null);
 }
 
 async function act(button, job) {
@@ -161,6 +192,7 @@ function renderDetail() {
 			h('h2', {}, task.title),
 			pr && h('p', { class: 'meta' }, `${pr.repo} #${pr.id} · ${pr.author} · ${pr.source} → ${pr.dest}${pr.state === 'OPEN' ? '' : ` · ${pr.state.toLowerCase()}`}`),
 			h('p', { class: 'meta' }, [`/${task.skill}`, task.model && `${task.model}${task.effort ? ` (${task.effort} effort)` : ''}`, findings(task)].filter(Boolean).join(' · ')),
+			revisionView(state.detail),
 			h('div', { class: 'actions' }, buttons),
 			h('p', { id: 'action-error', class: 'error', role: 'alert' })),
 		task.status === 'failed' ? h('p', { class: 'notice error' }, task.error) : '',
@@ -342,6 +374,9 @@ setInterval(() => {
 		if (task?.status === 'running') el.textContent = duration(task);
 	}
 }, 1000);
+
+// A tab left open would otherwise keep showing an old answer.
+document.addEventListener('visibilitychange', () => document.hidden || checkCommits());
 
 const stream = new EventSource('/api/events');
 stream.onmessage = (e) => onEvent(JSON.parse(e.data));
