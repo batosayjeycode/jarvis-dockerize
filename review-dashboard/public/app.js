@@ -1,4 +1,5 @@
-import { parse } from './markdown.js';
+import { inline, parse } from './markdown.js';
+import { extractComments, shareText } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS = { pending: 'Pending', running: 'Running', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' };
@@ -164,8 +165,8 @@ function renderDetail() {
 			h('p', { id: 'action-error', class: 'error', role: 'alert' })),
 		task.status === 'failed' ? h('p', { class: 'notice error' }, task.error) : '',
 		task.diffOnly && !isActive(task) ? h('p', { class: 'notice' }, 'The source could not be checked out, so only the diff was reviewed.') : '',
-		h('div', { class: 'tabs', role: 'tablist' }, tab('report', 'Report'), tab('activity', 'Activity')),
-		state.tab === 'report' ? reportView(task, report) : activityView(state.detail.log),
+		h('div', { class: 'tabs', role: 'tablist' }, tab('report', 'Report'), task.pr && report ? tab('share', 'Share') : '', tab('activity', 'Activity')),
+		state.tab === 'report' ? reportView(task, report) : state.tab === 'share' ? shareView(task, report) : activityView(state.detail.log),
 	);
 }
 
@@ -173,6 +174,40 @@ function reportView(task, report) {
 	if (report) return h('article', { class: 'report' }, parse(report).map(toDom));
 	const text = isActive(task) ? 'The report appears here when the review finishes. Follow along in Activity.' : 'This run produced no report.';
 	return h('p', { class: 'placeholder' }, text);
+}
+
+/** Only the draft comments, ready to send to the PR's developer. */
+function shareView(task, report) {
+	const { findings, comments } = extractComments(report);
+	if (!comments.length) {
+		return h('p', { class: 'placeholder' }, findings ? 'The draft comments could not be read from this report. Copy them from Report.' : 'This review has no comments to share.');
+	}
+	const skipped = (state.detail.skipped ??= new Set());
+	const copy = h('button', { type: 'button', class: 'primary', onclick: async () => {
+		await navigator.clipboard.writeText(shareText(task.pr, comments.filter((_, i) => !skipped.has(i))));
+		copy.textContent = 'Copied';
+		setTimeout(update, 1500);
+	} });
+	const update = () => {
+		const count = comments.length - skipped.size;
+		copy.textContent = `Copy ${count} ${count === 1 ? 'comment' : 'comments'}`;
+		copy.disabled = !count;
+	};
+	update();
+	const missing = findings - comments.length;
+	return h('section', { class: 'share' },
+		h('p', { class: 'meta' }, 'Copies the PR link and the ticked comments. Severity and internal analysis are left out.'),
+		missing ? h('p', { class: 'notice' }, `${missing} of ${findings} findings had no readable draft comment. Check Report for the rest.`) : null,
+		h('ul', {}, comments.map((c, i) => h('li', {},
+			h('input', { type: 'checkbox', id: `share-${i}`, checked: !skipped.has(i), onchange: (e) => {
+				if (e.target.checked) skipped.delete(i);
+				else skipped.add(i);
+				update();
+			} }),
+			h('div', {},
+				h('label', { for: `share-${i}` }, `${c.severity} `, inline(c.location).map(toDom)),
+				h('div', { class: 'report' }, parse(c.text).map(toDom)))))),
+		copy);
 }
 
 function logLine(line) {

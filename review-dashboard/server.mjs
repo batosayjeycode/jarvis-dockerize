@@ -91,6 +91,7 @@ const STATIC = {
 	'/': ['index.html', 'text/html'],
 	'/app.js': ['app.js', 'text/javascript'],
 	'/markdown.js': ['markdown.js', 'text/javascript'],
+	'/share.js': ['share.js', 'text/javascript'],
 	'/style.css': ['style.css', 'text/css'],
 };
 

@@ -121,6 +121,11 @@ textarea { width: 100%; padding: 8px 10px; resize: vertical; }
 table { border-collapse: collapse; font-size: 14px; }
 th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 
+.share ul { padding: 0; list-style: none; }
+.share li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.share label { display: block; margin-bottom: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.share .primary { margin-top: 20px; }
+
 .log { display: grid; gap: 8px; padding: 0; list-style: none; font-size: 14px; }
 .log li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
 .log span { overflow-wrap: anywhere; white-space: pre-wrap; }

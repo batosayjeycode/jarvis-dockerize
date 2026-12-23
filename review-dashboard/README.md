@@ -55,6 +55,12 @@ Spaces or commas between links work too. Click *Start review* or press `Cmd+Ente
 - **Bad links don't block the others.** The valid ones start, and any that fail stay in the box with the reason shown.
 - **Duplicates are caught.** A PR that is already queued or running is not started twice.
 
+## Sharing a review with the developer
+
+Open a finished review and go to the *Share* tab. It shows only the draft comments. Untick any you don't want, such as nits, then click *Copy comments* and paste the text into Slack, Bitbucket or Jira.
+
+The copied text has the PR title and link, and each comment with its file and line. Severity and the internal "Why" analysis are left out. To copy the whole report instead, use *Copy report*.
+
 ## Choosing a skill
 
 Keep the default, *Auto (match the repo)*, for PR and Jira links. It picks the skill from the repo of each PR, so you can paste Jarvis and Sanctum links together. For a Jira link, it finds the ticket's PRs first and then matches each one.

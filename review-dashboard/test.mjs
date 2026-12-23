@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
+import { extractComments, shareText } from './public/share.js';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
 test('parseLink recognises PRs, Jira links and keys', () => {
@@ -31,6 +32,24 @@ test('parseSkill reads frontmatter and falls back to the file name', () => {
 test('summarizeReport counts findings, not every emoji', () => {
 	const report = '🔴 1. `a.js:1` broken\n**🟡 2. x**\n### 🟡 3. y\nNo 🔴 here\n**Suggested verdict:** Approve after fixes (see 1)';
 	assert.deepEqual(summarizeReport(report), { blockers: 1, warnings: 2, nits: 0, verdict: 'Approve after fixes' });
+});
+
+test('extractComments reads both comment styles and drops the internal analysis', () => {
+	const report = [
+		'🟡 1. `a.js:1` and `b.js:2` — claim', '', '**Why:**', '- secret analysis', '', '**Comment:**', '> First line', '> ', '> second "line"', '', 'Internal note.', '',
+		'🔵 2. `c.js:3`: the `x` claim', '   **Why:** more analysis', '   **Comment:** "nit: use this:', '   ```js', '   if (x) {', '       y();', '   }', '   ```"', '',
+		'### 🔴 3. `d.js:4` — claim', 'Why: no comment here', '',
+		'**Looks good:**', '- "nice"', 'Suggested verdict: Approve',
+	].join('\n');
+	const { findings, comments } = extractComments(report);
+	assert.equal(findings, 3);
+	assert.deepEqual(comments, [
+		{ severity: '🟡', location: '`a.js:1` and `b.js:2`', text: 'First line\n\nsecond "line"' },
+		{ severity: '🔵', location: '`c.js:3`', text: 'nit: use this:\n```js\nif (x) {\n    y();\n}\n```' },
+	]);
+	const text = shareText({ repo: 'r', id: 7, title: 't', url: 'u' }, comments);
+	assert.ok(text.startsWith('r PR #7: t\nu\n\n1. `a.js:1`'));
+	assert.ok(!/analysis|Internal|nice|🟡/.test(text));
 });
 
 test('markdown keeps HTML as text and only links http(s)', () => {
