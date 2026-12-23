@@ -2,11 +2,33 @@
 
 A local web app that runs several Claude Code PR reviews at the same time. It has no npm dependencies and does not use Docker.
 
+It needs Node.js 22, a signed-in `claude` CLI, and `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` exported in your shell.
+
+## Run and stop
+
+**Run it** from the project root, then open http://localhost:4747. Keep the terminal open, because the dashboard runs inside it.
+
 ```bash
-make review-dashboard     # then open http://localhost:4747
+make review-dashboard
 ```
 
-It needs Node.js 22, a signed-in `claude` CLI, and `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` exported in your shell.
+**Stop it** with `Ctrl+C` in that terminal. It stops running reviews and removes their temporary worktrees before exiting, so give it a few seconds. Closing only the browser tab does not stop it.
+
+If you no longer have the terminal, this does the same cleanup:
+
+```bash
+kill $(lsof -tnP -iTCP:4747 -sTCP:LISTEN)
+```
+
+Avoid `kill -9`. It skips the cleanup and can leave reviews running in the background.
+
+**After a restart**, finished reports are still there. Reviews that were running or pending show as Failed, and *Retry* runs them again.
+
+**If port 4747 is in use**, choose another one. Each port keeps its own review history.
+
+```bash
+REVIEW_DASHBOARD_PORT=4800 make review-dashboard
+```
 
 ## Using it
 
