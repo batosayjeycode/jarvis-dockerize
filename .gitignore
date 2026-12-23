@@ -12,6 +12,7 @@
 !/setup.sh
 !/backend/
 !/frontend/
+!/review-dashboard/
 
 # Claude Code: keep shared config, ignore personal settings
 /.claude/settings.local.json

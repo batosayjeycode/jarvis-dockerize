@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<title>PR reviews</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="/style.css">
+	<script type="module" src="/app.js"></script>
+</head>
+<body>
+	<div class="app">
+		<aside class="sidebar">
+			<header class="top">
+				<h1>PR reviews</h1>
+				<label class="limit">Run at once <select id="limit"></select></label>
+			</header>
+			<p id="banner" class="banner" role="alert" hidden></p>
+			<form id="composer" class="composer">
+				<label for="input">PR or Jira links</label>
+				<textarea id="input" rows="2" placeholder="Paste one or more links" spellcheck="false" autocomplete="off"></textarea>
+				<label for="skill">Skill</label>
+				<select id="skill"></select>
+				<p id="skill-hint" class="hint"></p>
+				<button id="submit" class="primary" type="submit">Start review</button>
+				<div id="feedback" aria-live="polite"></div>
+			</form>
+			<nav id="filters" class="filters" aria-label="Filter by status"></nav>
+			<ul id="tasks" class="tasks"></ul>
+		</aside>
+		<main id="detail" class="detail"></main>
+	</div>
+</body>
+</html>

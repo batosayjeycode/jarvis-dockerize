@@ -22,6 +22,7 @@ Additional internal services:
 project-root/
 ├── backend/ # repo backend (bitbucket branch uat by default)
 ├── frontend/ # repo frontend (bitbucket branch uat by default)
+├── review-dashboard/ # local web app for parallel PR reviews
 ├── docker-compose.dev.yml # development config
 ├── Makefile # shortcut command
 ├── setup.sh # automated setup script
@@ -78,6 +79,7 @@ Access:
 | `make jarvis-dev`      | Builds and starts the containers with `docker-compose`, without updating the code or dependencies (older Docker versions)                                              |
 | `make jarvis-new-dev`  | Same as above, using `docker compose` (newer Docker versions)                                                                                                           |
 | `make clean-old-volumes` | Removes the old anonymous `node_modules` volumes of `backend` and `frontend` from before `node_modules` was bind-mounted. Run it before the first start after updating. |
+| `make review-dashboard` | Starts the local PR review dashboard at http://localhost:4747. See [review-dashboard/README.md](review-dashboard/README.md). |
 
 All commands use the `uat` branch by default. To use another branch, set `GIT_BRANCH`, e.g. `make jarvis-new GIT_BRANCH=master`. For dependency commands (`deps-backend`, `deps-frontend`, `update-sociolla-core`, `restart-backend`, `restart-frontend`), see [Dependency Changes](#-dependency-changes).
 

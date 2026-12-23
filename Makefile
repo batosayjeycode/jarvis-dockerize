@@ -100,6 +100,12 @@ restart-frontend:
 clean-old-volumes:
 	./setup.sh --clean-old-volumes
 
+# Local web app for running several PR reviews in parallel. See review-dashboard/README.md.
+review-dashboard:
+	@$(NVM) && \
+	nvm use $(NODE_BACKEND) >/dev/null && \
+	exec node review-dashboard/server.mjs
+
 .PHONY: update-backend update-frontend jarvis jarvis-dev jarvis-new jarvis-new-dev \
 	deps-backend deps-frontend update-sociolla-core restart-backend restart-frontend \
-	clean-old-volumes
+	clean-old-volumes review-dashboard

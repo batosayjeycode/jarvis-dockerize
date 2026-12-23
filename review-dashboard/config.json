@@ -1,0 +1,10 @@
+{
+  "workspace": "Sociolla",
+  "repos": {
+    "jarvis-api": { "skill": "review-pr", "clone": "~/Documents/playground/jarvis-uat-node-22/backend" },
+    "jarvis-web": { "skill": "review-pr", "clone": "~/Documents/playground/jarvis-uat-node-22/frontend" },
+    "sanctum-api": { "skill": "review-pr-sanctum", "clone": "~/Documents/ms-sociolla/sanctum-development/backend" },
+    "sanctum-web": { "skill": "review-pr-sanctum", "clone": "~/Documents/ms-sociolla/sanctum-development/frontend" },
+    "workers": { "skill": "review-pr-sanctum", "clone": "~/Documents/ms-sociolla/sanctum-development/workers" }
+  }
+}
