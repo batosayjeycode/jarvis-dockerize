@@ -196,7 +196,7 @@ function shareView(task, report) {
 	update();
 	const missing = findings - comments.length;
 	return h('section', { class: 'share' },
-		h('p', { class: 'meta' }, 'Copies the PR link and the ticked comments. Severity and internal analysis are left out.'),
+		h('p', { class: 'meta' }, 'Copies the PR link and the ticked comments, each with its severity circle. Internal analysis is left out.'),
 		missing ? h('p', { class: 'notice' }, `${missing} of ${findings} findings had no readable draft comment. Check Report for the rest.`) : null,
 		h('ul', {}, comments.map((c, i) => h('li', {},
 			h('input', { type: 'checkbox', id: `share-${i}`, checked: !skipped.has(i), onchange: (e) => {

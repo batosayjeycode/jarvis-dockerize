@@ -66,6 +66,6 @@ function clean(lines) {
 
 /** Plain text that reads well in Slack, Bitbucket and Jira. */
 export function shareText(pr, comments) {
-	const list = comments.map((c, i) => `${i + 1}. ${c.location}\n${c.text}`);
+	const list = comments.map((c, i) => `${i + 1}. ${c.severity} ${c.location}\n${c.text}`);
 	return [`${pr.repo} PR #${pr.id}: ${pr.title}\n${pr.url}`, ...list].join('\n\n');
 }

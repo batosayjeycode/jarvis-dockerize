@@ -48,8 +48,8 @@ test('extractComments reads both comment styles and drops the internal analysis'
 		{ severity: '🔵', location: '`c.js:3`', text: 'nit: use this:\n```js\nif (x) {\n    y();\n}\n```' },
 	]);
 	const text = shareText({ repo: 'r', id: 7, title: 't', url: 'u' }, comments);
-	assert.ok(text.startsWith('r PR #7: t\nu\n\n1. `a.js:1`'));
-	assert.ok(!/analysis|Internal|nice|🟡/.test(text));
+	assert.ok(text.startsWith('r PR #7: t\nu\n\n1. 🟡 `a.js:1`'));
+	assert.ok(!/analysis|Internal|nice/.test(text));
 });
 
 test('markdown keeps HTML as text and only links http(s)', () => {
