@@ -49,7 +49,7 @@ Review inside `$OUT/src`. Read whole changed files, not just hunks, and trace ca
 
 - **Jira ticket.** Extract the Jira key (e.g. `DE-11736`) from the branch name, title or description. Fetch the ticket with the Atlassian MCP (`getJiraIssue`) and note its acceptance criteria. If there's no key, say so in the report.
 - **Project conventions.** Read the repo's `CLAUDE.md`, plus `backend/.claude/playbooks/` when it's relevant (exports, slow queries, OOM).
-- **Memory.** Check memory for task-specific constraints (for example, DE-11736 excludes the write-excel-file workers).
+- **Shared knowledge.** Read `references/knowledge.md` for known data and code pitfalls. Don't use personal memory for the review, because other developers don't have it. If something there is worth keeping, suggest adding it to that file.
 
 ## 4. Review
 

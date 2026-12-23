@@ -123,6 +123,31 @@ async function checkCommits() {
 	$('revision')?.replaceWith(revisionView(detail));
 }
 
+/** What makes these rules differ from the team's, or null. */
+function rulesProblem({ behind, edited, shared = true }) {
+	if (!shared) return 'a personal skill was used, not the shared rules';
+	return [behind && 'newer rules were available on the remote', edited && 'the rules had local changes that were not pushed'].filter(Boolean).join(', and ') || null;
+}
+
+function rulesView({ rules }) {
+	if (!rules) return null;
+	const problem = rulesProblem(rules);
+	const status = rules.error ? 'could not check for newer rules' : problem ? null : 'same as the team';
+	return [
+		h('p', { class: 'meta' }, [`Review rules ${rules.version}`, status].filter(Boolean).join(' · ')),
+		problem ? h('p', { class: 'notice stale' }, h('b', {}, 'Results may differ from your team: '), `${problem}.`) : null,
+	];
+}
+
+/** Warns before a review starts, while the rules can still be updated. */
+async function checkRules() {
+	const rules = await api('/rules').catch(() => ({}));
+	const text = rules.behind ? 'Your review rules are out of date. Run git pull in the project before reviewing.'
+		: rules.edited ? 'Your review rules have local changes that are not pushed, so results may differ from your team.' : '';
+	$('rules').textContent = text;
+	$('rules').hidden = !text;
+}
+
 function revisionView({ task, latest }) {
 	const { pr } = task;
 	if (!pr?.commit || task.status === 'pending') return h('div', { id: 'revision' });
@@ -193,6 +218,7 @@ function renderDetail() {
 			pr && h('p', { class: 'meta' }, `${pr.repo} #${pr.id} · ${pr.author} · ${pr.source} → ${pr.dest}${pr.state === 'OPEN' ? '' : ` · ${pr.state.toLowerCase()}`}`),
 			h('p', { class: 'meta' }, [`/${task.skill}`, task.model && `${task.model}${task.effort ? ` (${task.effort} effort)` : ''}`, findings(task)].filter(Boolean).join(' · ')),
 			revisionView(state.detail),
+			rulesView(task),
 			h('div', { class: 'actions' }, buttons),
 			h('p', { id: 'action-error', class: 'error', role: 'alert' })),
 		task.status === 'failed' ? h('p', { class: 'notice error' }, task.error) : '',
@@ -376,10 +402,17 @@ setInterval(() => {
 }, 1000);
 
 // A tab left open would otherwise keep showing an old answer.
-document.addEventListener('visibilitychange', () => document.hidden || checkCommits());
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) return;
+	checkCommits();
+	checkRules();
+});
 
 const stream = new EventSource('/api/events');
 stream.onmessage = (e) => onEvent(JSON.parse(e.data));
 // Fires on first connect and on every reconnect, so anything missed while offline is picked up.
-stream.onopen = () => refresh().then(route).catch((error) => banner(error.message));
+stream.onopen = () => {
+	refresh().then(route).catch((error) => banner(error.message));
+	checkRules();
+};
 stream.onerror = () => banner('Lost the connection to the dashboard server. Reconnecting.');

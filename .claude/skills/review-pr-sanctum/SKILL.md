@@ -60,7 +60,7 @@ Review inside `$OUT/src`. Read whole changed files, not just hunks, and trace ca
 
   Note the acceptance criteria. For a subtask (for example, `[SC-1551] ... - Sanctum`), also read the parent ticket, which usually holds the real description.
 - **Conventions.** Read the root `CLAUDE.md` and the repo's own `CLAUDE.md`.
-- **Memory.** Check memory for task-specific constraints.
+- **Shared knowledge.** Read `references/knowledge.md` for known data and code pitfalls. Don't use personal memory for the review, because other developers don't have it. If something there is worth keeping, suggest adding it to that file.
 
 ## 4. Review
 

@@ -9,6 +9,7 @@ import { loadConfig, missingClones } from './config.mjs';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
 import { extractComments, shareText } from './public/share.js';
+import { checkRules, isolationArgs, rulesVersion } from './rules.mjs';
 import { installSkill, listSkills } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
@@ -82,6 +83,8 @@ test('project skills and commands are found, installed for a run, and overridden
 		add('home/.claude/skills/review-pr-b/SKILL.md');
 		const skills = await listSkills(path.join(root, 'project'), path.join(root, 'home'), new Set());
 		assert.deepEqual(skills.map((s) => [s.name, s.scope, s.review]), [['review-pr-a', 'project', true], ['review-pr-b', 'user', true], ['other', 'project', false]]);
+		const shared = await listSkills(path.join(root, 'project'), path.join(root, 'home'), new Set(['review-pr-b']));
+		assert.equal(shared.find((s) => s.name === 'review-pr-b').scope, 'project');
 		await installSkill(skills[0], path.join(root, 'run'));
 		await installSkill(skills[2], path.join(root, 'run'));
 		for (const file of ['skills/review-pr-a/SKILL.md', 'skills/review-pr-a/references/list.md', 'commands/other.md']) assert.ok(existsSync(path.join(root, 'run/.claude', file)));
@@ -181,6 +184,74 @@ test('parallel worktrees on one clone all succeed and leave its refs alone', asy
 		await Promise.all(dirs.map((dir) => removeWorktree(clone, dir)));
 		assert.equal(git(clone, 'worktree', 'list').split('\n').length, 1);
 		assert.equal(snapshot(), before);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('the rules version depends on content only, not on the machine', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const write = (name, text) => {
+		mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+		writeFileSync(path.join(root, name), text);
+	};
+	try {
+		for (const dir of ['a', 'b']) {
+			write(`${dir}/SKILL.md`, 'x');
+			write(`${dir}/references/list.md`, 'y');
+		}
+		write('b/.DS_Store', 'noise');
+		const version = await rulesVersion(path.join(root, 'a'), ['model']);
+		assert.equal(await rulesVersion(path.join(root, 'b'), ['model']), version);
+		assert.notEqual(await rulesVersion(path.join(root, 'a'), ['other']), version);
+		write('b/references/list.md', 'changed');
+		assert.notEqual(await rulesVersion(path.join(root, 'b'), ['model']), version);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('reviews leave out CLAUDE.md files above the run, but not the ones inside it', () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	try {
+		const args = isolationArgs(root);
+		assert.deepEqual(args.slice(0, 2), ['--setting-sources', 'project']);
+		const { claudeMdExcludes } = JSON.parse(args[3]);
+		assert.ok(claudeMdExcludes.includes(path.join(path.dirname(root), '.claude/CLAUDE.md')));
+		assert.ok(claudeMdExcludes.includes('/CLAUDE.md'));
+		assert.ok(claudeMdExcludes.every((p) => !p.startsWith('**')));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('checkRules reports newer and local rule changes, and leaves refs alone', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
+	const origin = path.join(root, 'origin');
+	const clone = path.join(root, 'clone');
+	const commit = (file, text) => {
+		writeFileSync(path.join(origin, file), text);
+		git(origin, 'add', '.');
+		git(origin, 'commit', '-q', '-m', file);
+	};
+	const check = () => checkRules(clone, ['rules']);
+	try {
+		execFileSync('git', ['init', '-q', '-b', 'main', origin]);
+		mkdirSync(path.join(origin, 'rules'));
+		commit('rules/a.md', '1');
+		execFileSync('git', ['clone', '-q', origin, clone]);
+		assert.deepEqual(await check(), { behind: 0, edited: false });
+		commit('other.md', 'not a rule');
+		assert.deepEqual(await check(), { behind: 0, edited: false });
+		commit('rules/a.md', '2');
+		const refs = git(clone, 'for-each-ref');
+		assert.deepEqual(await check(), { behind: 1, edited: false });
+		assert.equal(git(clone, 'for-each-ref'), refs);
+		writeFileSync(path.join(clone, 'rules/new.md'), 'x');
+		assert.deepEqual(await check(), { behind: 1, edited: true });
+		git(clone, 'checkout', '-q', '-b', 'local-only');
+		assert.match((await check()).error, /local-only does not track/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -8,6 +8,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { downloadPr } from './bitbucket.mjs';
 import { describeEvent, summarizeReport } from './lib.mjs';
+import { checkRules, isolationArgs, rulesVersion } from './rules.mjs';
 import { installSkill } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
@@ -46,10 +47,13 @@ export class TaskManager extends EventEmitter {
 	#jobs = new Map(); // id -> { child, promise, cancelled }
 	#closing = false;
 
-	constructor({ dataDir, projectRoot, memoryDir, repos, model, effort, limit, claudeBin }) {
+	constructor({ dataDir, projectRoot, memoryDir, rulePaths, repos, model, effort, limit, claudeBin }) {
 		super();
-		Object.assign(this, { dataDir, projectRoot, memoryDir, repos, model, effort, limit, claudeBin });
+		Object.assign(this, { dataDir, projectRoot, memoryDir, rulePaths, repos, model, effort, limit, claudeBin });
 	}
+
+	/** Whether this checkout has the team's latest review rules. */
+	rulesStatus = () => checkRules(this.projectRoot, this.rulePaths);
 
 	#dir = (id) => path.join(this.dataDir, id);
 
@@ -174,7 +178,10 @@ export class TaskManager extends EventEmitter {
 		// Refreshed here because the PR may have moved while the task was queued.
 		const { pr, replaced } = await downloadPr(task.pr, dir);
 		if (replaced) await this.#step(task, `The branch is at ${pr.commit}, but the PR still lists ${replaced}. Reviewing ${pr.commit}`);
-		if (task.skillScope === 'project') await installSkill({ name: task.skill, dir: task.skillDir }, dir);
+		await installSkill({ name: task.skill, dir: task.skillDir }, dir);
+		const version = await rulesVersion(path.join(dir, '.claude'), [this.model, this.effort, HEADLESS_RULES, prRules(null, 'OUT', true)]);
+		const rules = { version, shared: task.skillScope === 'project', ...(await this.rulesStatus()) };
+		await this.#update(task, { rules });
 		await this.#update(task, { pr, title: pr.title });
 		const clone = this.repos[pr.repo]?.clone;
 		let hasSource = false;
@@ -200,7 +207,7 @@ export class TaskManager extends EventEmitter {
 		const cwd = task.pr ? this.#dir(task.id) : this.projectRoot;
 		const clone = this.repos[task.pr?.repo]?.clone;
 		// Read rules, not --add-dir, which would also load any skills found inside these folders.
-		const readable = [this.#dir(task.id), task.skillScope === 'user' && task.skillDir, this.memoryDir, clone && path.dirname(clone)]
+		const readable = [this.#dir(task.id), task.skillScope === 'user' && task.skillDir, !task.pr && this.memoryDir, clone && path.dirname(clone)]
 			.filter((d) => d && existsSync(d))
 			.map((d) => `Read(/${d}/**)`);
 		const sessionId = randomUUID();
@@ -212,6 +219,7 @@ export class TaskManager extends EventEmitter {
 			'--allowedTools', [JIRA_TOOLS, ...readable].join(','),
 			'--disallowedTools', DENIED,
 			'--append-system-prompt', rules,
+			...(task.pr ? isolationArgs(this.dataDir) : []),
 			...(this.model ? ['--model', this.model] : []),
 			...(this.effort ? ['--effort', this.effort] : []),
 		];
@@ -219,6 +227,7 @@ export class TaskManager extends EventEmitter {
 		for (const key of Object.keys(env)) {
 			if (key.startsWith('BITBUCKET_') || key === 'CLAUDECODE' || key.startsWith('CLAUDE_CODE_')) delete env[key];
 		}
+		if (task.pr) env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
 		return new Promise((resolve, reject) => {
 			// Its own process group, so stopping it also stops anything it started.
 			const child = spawn(this.claudeBin, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });

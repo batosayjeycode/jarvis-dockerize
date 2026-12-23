@@ -32,6 +32,8 @@ const manager = new TaskManager({
 	dataDir: expand(process.env.REVIEW_DASHBOARD_DATA || `~/.cache/jarvis-review-dashboard${PORT === 4747 ? '' : `-${PORT}`}`),
 	projectRoot: ROOT,
 	memoryDir: path.join(HOME, '.claude/projects', ROOT.replace(/[^a-zA-Z0-9]/g, '-'), 'memory'),
+	// Everything that decides how a PR is judged.
+	rulePaths: [...[...reviewNames].map((name) => `.claude/skills/${name}`), 'review-dashboard/config.json', 'review-dashboard/tasks.mjs'],
 	repos: config.repos,
 	model: config.model,
 	effort: config.effort,
@@ -151,6 +153,7 @@ async function handle(req, res) {
 			credentials: hasCredentials(),
 		});
 	}
+	if (route === 'GET /api/rules') return send(200, await manager.rulesStatus());
 	if (route === 'GET /api/events') {
 		res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
 		res.write(': connected\n\n');
@@ -180,7 +183,9 @@ async function handle(req, res) {
 			return send(200, {});
 		}
 		if (task.pr && manager.findActive(task.skill, task.pr.url)) throw new BadRequest('This PR is already queued or running.');
-		const skill = { name: task.skill, scope: task.skillScope, dir: task.skillDir };
+		// Looked up again, because an older task may point at a personal copy of a shared skill.
+		const skill = (await listSkills(ROOT, HOME, reviewNames)).find((s) => s.name === task.skill);
+		if (!skill) throw new BadRequest('That skill is no longer installed.');
 		return send(200, await manager.create({ skill, pr: task.pr, input: task.input }));
 	}
 	if (req.method === 'DELETE' && !action) {
@@ -212,6 +217,11 @@ if (!hasCredentials()) console.warn('BITBUCKET_EMAIL and BITBUCKET_API_TOKEN are
 for (const [repo, { clone }] of missingClones(config)) {
 	console.warn(`No clone of ${repo} at ${clone}, so its reviews will only see the diff. Set the path in review-dashboard/config.local.json.`);
 }
+
+const rules = await manager.rulesStatus();
+if (rules.error) console.warn(`Could not check for newer review rules: ${rules.error}`);
+if (rules.behind) console.warn('Your review rules are out of date. Run git pull in this project before reviewing.');
+if (rules.edited) console.warn('Your review rules have local changes that are not pushed, so results may differ from your team.');
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {

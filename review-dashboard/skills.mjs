@@ -22,16 +22,20 @@ async function scan(base, scope) {
 	return found;
 }
 
-/** Skills and commands from the project root and the home folder. Review skills come first. */
+/**
+ * Skills and commands from the project root and the home folder. Review skills come first.
+ * A personal skill replaces a project one of the same name, except those in `reviewNames`: they are the shared rules.
+ */
 export async function listSkills(projectRoot, home, reviewNames) {
-	const all = [...(await scan(path.join(home, '.claude'), 'user')), ...(await scan(path.join(projectRoot, '.claude'), 'project'))];
+	const personal = (await scan(path.join(home, '.claude'), 'user')).filter((s) => !reviewNames.has(s.name));
+	const all = [...personal, ...(await scan(path.join(projectRoot, '.claude'), 'project'))];
 	const unique = [...new Map(all.reverse().map((s) => [s.name, s])).values()];
 	return unique
 		.map((s) => ({ ...s, review: reviewNames.has(s.name) || /^review-pr/.test(s.name) }))
 		.sort((a, b) => b.review - a.review || a.name.localeCompare(b.name));
 }
 
-/** Copies a project skill or command into `dir`, so it resolves there and cannot change during the run. */
+/** Copies a skill or command into `dir`, so it resolves there and cannot change during the run. */
 export async function installSkill({ name, dir: source }, dir) {
 	const isCommand = path.basename(source) === 'commands';
 	const [from, to] = isCommand ? [path.join(source, `${name}.md`), ['commands', `${name}.md`]] : [source, ['skills', name]];

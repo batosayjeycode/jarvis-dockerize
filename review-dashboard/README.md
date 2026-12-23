@@ -108,7 +108,27 @@ Choose a skill manually only when:
 
 If you pick the wrong review skill for a repo, the review doesn't start and the dashboard tells you which skill to use.
 
-The list is read from `.claude/` in this project and in your home folder. If both have a skill with the same name, your personal one is used, as in Claude Code.
+The list is read from `.claude/` in this project and in your home folder. `review-pr` and `review-pr-sanctum` always come from this project, even if you have personal copies. For any other name that is in both, your personal one is used, as in Claude Code.
+
+## Keeping reviews consistent across developers
+
+Every PR review uses the same rules, whoever runs it. They live in this repo:
+
+| What | Where |
+| --- | --- |
+| Review steps, checklists and comment tone | `.claude/skills/review-pr/` and `.claude/skills/review-pr-sanctum/` |
+| Known data and code pitfalls | `references/knowledge.md` in each of those folders |
+| Model and effort | `config.json` |
+
+**Your personal setup is left out.** PR reviews don't load your `~/.claude` settings, `CLAUDE.md`, skills, plugins, hooks or memory. If you sign in to Claude through `env` or `apiKeyHelper` in `~/.claude/settings.json`, export those variables in your shell instead.
+
+**Stay up to date** with `git pull` in this project. The dashboard compares your rules with the remote branch you track and warns you if they are behind or have changes you haven't pushed. It never pulls for you, and still lets you start a review.
+
+**Compare two reviews** by their *Review rules* code, such as `3fa91c02`. The same code means the same skill files, instructions, model and effort. Wording and minor findings can still vary between runs.
+
+**To change the rules**, open a PR in this repo. If a review misses something or raises a false alarm, add it to the checklist or `knowledge.md` so everyone gets the fix.
+
+These guarantees cover reviews run from the dashboard. If you run `/review-pr` in a terminal, a personal copy in `~/.claude/skills` still wins, so delete it if you have one.
 
 ## How reviews stay separate
 
