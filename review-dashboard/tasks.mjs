@@ -8,6 +8,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { downloadPr } from './bitbucket.mjs';
 import { describeEvent, summarizeReport } from './lib.mjs';
+import { installSkill } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
 const TIMEOUT_MS = 30 * 60_000;
@@ -18,7 +19,8 @@ const TOOLS = 'Read,Grep,Glob,Skill,ToolSearch';
 const JIRA_TOOLS = ['getJiraIssue', 'listJiraIssueComments', 'getAccessibleAtlassianResources']
 	.map((name) => `mcp__claude_ai_Atlassian__${name}`)
 	.join(',');
-const DENIED = ['**/.env*', '**/env-*.txt', '**/secret.js', '**/*.pem'].map((glob) => `Read(${glob})`).join(',');
+// The leading // makes these absolute. Without it they would only cover the folder the agent runs in.
+const DENIED = ['.env*', 'env-*.txt', 'secret.js', '*.pem'].map((name) => `Read(//**/${name})`).join(',');
 
 const HEADLESS_RULES = `You are running unattended from a local review dashboard. These rules override any skill step that conflicts with them.
 - Nobody can answer questions during this run. Never stop to ask: choose the sensible option and say what you assumed.
@@ -171,6 +173,7 @@ export class TaskManager extends EventEmitter {
 		await this.#step(task, 'Fetching the pull request from Bitbucket');
 		// Refreshed here because the PR may have moved while the task was queued.
 		const pr = await downloadPr(task.pr, dir);
+		if (task.skillScope === 'project') await installSkill({ name: task.skill, dir: task.skillDir }, dir);
 		await this.#update(task, { pr, title: pr.title });
 		const clone = this.repos[pr.repo]?.clone;
 		let hasSource = false;
@@ -192,20 +195,22 @@ export class TaskManager extends EventEmitter {
 	}
 
 	#runAgent(task, job, rules) {
-		// Personal skills resolve from anywhere. Project ones resolve only from the project root.
-		const cwd = task.skillScope === 'user' && task.pr ? this.#dir(task.id) : this.projectRoot;
+		// Reviews never run from the live project, where a search could read the wrong branch.
+		const cwd = task.pr ? this.#dir(task.id) : this.projectRoot;
 		const clone = this.repos[task.pr?.repo]?.clone;
-		const readable = [this.#dir(task.id), task.skillDir, this.memoryDir, clone && path.dirname(clone)].filter((d) => d && existsSync(d));
+		// Read rules, not --add-dir, which would also load any skills found inside these folders.
+		const readable = [this.#dir(task.id), task.skillScope === 'user' && task.skillDir, this.memoryDir, clone && path.dirname(clone)]
+			.filter((d) => d && existsSync(d))
+			.map((d) => `Read(/${d}/**)`);
 		const sessionId = randomUUID();
 		const args = [
 			'-p', '--output-format', 'stream-json', '--verbose',
 			'--session-id', sessionId,
 			'--permission-mode', 'dontAsk',
 			'--tools', TOOLS,
-			'--allowedTools', JIRA_TOOLS,
+			'--allowedTools', [JIRA_TOOLS, ...readable].join(','),
 			'--disallowedTools', DENIED,
 			'--append-system-prompt', rules,
-			'--add-dir', ...readable,
 		];
 		const env = { ...process.env };
 		for (const key of Object.keys(env)) {

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
 import { extractComments, shareText } from './public/share.js';
+import { installSkill, listSkills } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
 
 test('parseLink recognises PRs, Jira links and keys', () => {
@@ -62,6 +63,29 @@ test('markdown always terminates and handles nesting', () => {
 	assert.equal(list.children.length, 2);
 	assert.equal(pre.tag, 'pre');
 	for (const odd of ['|', '- ', '  - a\n- b', '>', '# ', '```', '1.\n2.', '| a |\n|---|', '\t- x\n\n\t\ty']) parse(odd);
+});
+
+test('project skills and commands are found, installed for a run, and overridden by personal ones', async () => {
+	const root = mkdtempSync(path.join(os.tmpdir(), 'review-dashboard-'));
+	const add = (...parts) => {
+		const file = path.join(root, ...parts);
+		mkdirSync(path.dirname(file), { recursive: true });
+		writeFileSync(file, 'body');
+	};
+	try {
+		add('project/.claude/skills/review-pr-a/SKILL.md');
+		add('project/.claude/skills/review-pr-a/references/list.md');
+		add('project/.claude/skills/review-pr-b/SKILL.md');
+		add('project/.claude/commands/other.md');
+		add('home/.claude/skills/review-pr-b/SKILL.md');
+		const skills = await listSkills(path.join(root, 'project'), path.join(root, 'home'), new Set());
+		assert.deepEqual(skills.map((s) => [s.name, s.scope, s.review]), [['review-pr-a', 'project', true], ['review-pr-b', 'user', true], ['other', 'project', false]]);
+		await installSkill(skills[0], path.join(root, 'run'));
+		await installSkill(skills[2], path.join(root, 'run'));
+		for (const file of ['skills/review-pr-a/SKILL.md', 'skills/review-pr-a/references/list.md', 'commands/other.md']) assert.ok(existsSync(path.join(root, 'run/.claude', file)));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test('parallel worktrees on one clone all succeed and leave its refs alone', async () => {

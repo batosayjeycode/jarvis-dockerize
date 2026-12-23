@@ -12,7 +12,7 @@ Input: a PR URL (`https://bitbucket.org/<workspace>/<repo>/pull-requests/<id>`) 
 
 If the repo is `jarvis-api` or `jarvis-web`, stop and use the `review-pr` skill instead.
 
-Helper script: `$SKILL_DIR/scripts/bb.sh`, where `$SKILL_DIR` is this skill's folder: `.claude/skills/review-pr-sanctum` at the root of the jarvis-new-master checkout. It needs `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` set in the environment. If either one is missing, stop and ask the user to export it. Never ask for the token in chat, and never print it.
+Helper script: `$SKILL_DIR/scripts/bb.sh`, where `$SKILL_DIR` is this skill's folder (`.claude/skills/review-pr-sanctum` in the project root). It needs `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` set in the environment. If either one is missing, stop and ask the user to export it. Never ask for the token in chat, and never print it.
 
 ## Hard rules
 

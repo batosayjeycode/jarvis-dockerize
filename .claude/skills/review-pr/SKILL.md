@@ -7,7 +7,7 @@ description: Review a Bitbucket pull request from another developer on a Jarvis 
 
 Input: a PR URL (`https://bitbucket.org/<workspace>/<repo>/pull-requests/<id>`) or `<repo> <id>` (workspace defaults to `Sociolla`). An optional `--post` flag means the user wants comments posted after they approve them. It never skips that approval.
 
-Helper script: `$SKILL_DIR/scripts/bb.sh`, where `$SKILL_DIR` is this skill's folder: `.claude/skills/review-pr` at the root of the jarvis-new-master checkout. It needs `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` set in the environment. If either one is missing, stop and ask the user to export it. Never ask for the token in chat, and never print it.
+Helper script: `$SKILL_DIR/scripts/bb.sh`, where `$SKILL_DIR` is this skill's folder (`.claude/skills/review-pr` in the project root). It needs `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` set in the environment. If either one is missing, stop and ask the user to export it. Never ask for the token in chat, and never print it.
 
 ## Hard rules
 
@@ -29,7 +29,7 @@ If the PR is already `MERGED` or `DECLINED`, say so and ask before continuing.
 
 ## 2. Get full-file context
 
-Map the repo to its local clone. Paths are relative to the root of the jarvis-new-master checkout (the folder that holds this `.claude/`):
+Map the repo to its local clone. Paths are relative to the project root (the folder that holds this project's `.claude/`, `backend/` and `frontend/`):
 
 | Repo | Local path |
 | --- | --- |

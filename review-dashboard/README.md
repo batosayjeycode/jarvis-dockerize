@@ -77,7 +77,7 @@ Choose a skill manually only when:
 
 If you pick the wrong review skill for a repo, the review doesn't start and the dashboard tells you which skill to use.
 
-The list is read from `.claude/` in this project and in your home folder.
+The list is read from `.claude/` in this project and in your home folder. If both have a skill with the same name, your personal one is used, as in Claude Code.
 
 ## How reviews stay separate
 

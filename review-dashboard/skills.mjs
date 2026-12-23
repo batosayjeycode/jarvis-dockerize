@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { cp, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseSkill } from './lib.mjs';
 
@@ -29,4 +29,11 @@ export async function listSkills(projectRoot, home, reviewNames) {
 	return unique
 		.map((s) => ({ ...s, review: reviewNames.has(s.name) || /^review-pr/.test(s.name) }))
 		.sort((a, b) => b.review - a.review || a.name.localeCompare(b.name));
+}
+
+/** Copies a project skill or command into `dir`, so it resolves there and cannot change during the run. */
+export async function installSkill({ name, dir: source }, dir) {
+	const isCommand = path.basename(source) === 'commands';
+	const [from, to] = isCommand ? [path.join(source, `${name}.md`), ['commands', `${name}.md`]] : [source, ['skills', name]];
+	await cp(from, path.join(dir, '.claude', ...to), { recursive: true });
 }
