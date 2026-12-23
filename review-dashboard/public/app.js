@@ -1,5 +1,5 @@
 import { inline, parse } from './markdown.js';
-import { extractComments, shareText } from './share.js';
+import { extractComments, extractKnowledge, shareText } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS = { pending: 'Pending', running: 'Running', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' };
@@ -206,6 +206,7 @@ function renderDetail() {
 		}) }, task.status === 'completed' ? 'Review again' : 'Retry'),
 		!isActive(task) && h('button', { type: 'button', class: 'danger', onclick: (e) => act(e.currentTarget, () => api(`/tasks/${task.id}`, 'DELETE')) }, 'Delete'),
 	];
+	const knowledge = task.pr && report ? extractKnowledge(report) : [];
 	const tab = (key, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(state.tab === key), onclick: () => {
 		state.tab = key;
 		renderDetail();
@@ -224,8 +225,8 @@ function renderDetail() {
 			h('p', { id: 'action-error', class: 'error', role: 'alert' })),
 		task.status === 'failed' ? h('p', { class: 'notice error' }, task.error) : '',
 		task.diffOnly && !isActive(task) ? h('p', { class: 'notice' }, 'The source could not be checked out, so only the diff was reviewed.') : '',
-		h('div', { class: 'tabs', role: 'tablist' }, tab('report', 'Report'), task.pr && report ? tab('share', 'Share') : '', tab('activity', 'Activity')),
-		state.tab === 'report' ? reportView(task, report) : state.tab === 'share' ? shareView(task, report) : activityView(state.detail.log),
+		h('div', { class: 'tabs', role: 'tablist' }, tab('report', 'Report'), task.pr && report ? tab('share', 'Share') : '', knowledge.length ? tab('knowledge', `Knowledge (${knowledge.length})`) : '', tab('activity', 'Activity')),
+		state.tab === 'report' ? reportView(task, report) : state.tab === 'share' ? shareView(task, report) : state.tab === 'knowledge' ? knowledgeView(task, knowledge) : activityView(state.detail.log),
 	);
 }
 
@@ -267,6 +268,16 @@ function shareView(task, report) {
 				h('label', { for: `share-${i}` }, `${c.severity} `, inline(c.location).map(toDom)),
 				h('div', { class: 'report' }, parse(c.text).map(toDom)))))),
 		copy);
+}
+
+/** Suggested entries for the shared knowledge file. A person checks and adds them, never the dashboard. */
+function knowledgeView(task, entries) {
+	return h('section', { class: 'share' },
+		h('p', { class: 'meta' }, 'Suggested by this review and not added yet. Check that an entry is true, then add it to ',
+			h('code', {}, `.claude/skills/${task.skill}/references/knowledge.md`), ' and open a PR in this project.'),
+		entries.map((entry) => h('div', { class: 'entry' },
+			h('div', { class: 'report' }, parse(entry).map(toDom)),
+			copyButton('Copy entry', `${entry}\n`))));
 }
 
 function logLine(line) {

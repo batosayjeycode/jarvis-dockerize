@@ -2,7 +2,7 @@
 
 const FINDING = /^[\s>*#-]*(🔴|🟡|🔵)[\s*]*(\d+)[.)]\s*(.*)$/u;
 const COMMENT = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:Draft )?Comment:?(?:\*\*)?:?\s*(.*)$/i;
-const SECTION_END = /^(#{1,6}\s|\s*(-{3,}|\*{3,})\s*$|[\s*]*(Looks good|Suggested verdict|Why)\b)/i;
+const SECTION_END = /^(#{1,6}\s|\s*(-{3,}|\*{3,})\s*$|[\s*]*(Looks good|Suggested verdict|Suggested knowledge|Why)\b)/i;
 const FENCE = /^\s*(>\s*)?["“]?(`{3,}|~{3,})/;
 
 /** Returns { findings, comments }: how many findings there are, and those with a readable draft comment. */
@@ -36,6 +36,26 @@ export function extractComments(report) {
 			.map(({ severity, location, lines }) => ({ severity, location, text: lines ? clean(lines) : '' }))
 			.filter((c) => c.text),
 	};
+}
+
+/** Returns the suggested entries for the shared knowledge file. Each one is a fenced block in its own section. */
+export function extractKnowledge(report) {
+	const entries = [];
+	let inSection = false;
+	let block = null;
+	for (const line of report.replace(/\r\n?/g, '\n').split('\n')) {
+		const fence = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+		if (block) {
+			if (fence?.startsWith(block.fence) && !line.trim().slice(fence.length)) {
+				const text = block.lines.join('\n').trim();
+				if (inSection && text) entries.push(text);
+				block = null;
+			} else block.lines.push(line);
+		} else if (fence) block = { fence, lines: [] };
+		else if (/^[\s#*]*Suggested knowledge[\s:*]*$/i.test(line)) inSection = true;
+		else if (/^#{1,6}\s/.test(line)) inSection = false;
+	}
+	return entries;
 }
 
 /** Keeps the file references that open a heading and drops the internal claim after them. */

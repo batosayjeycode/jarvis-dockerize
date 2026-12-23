@@ -8,7 +8,7 @@ import { checkForNewCommits, downloadPr } from './bitbucket.mjs';
 import { loadConfig, missingClones } from './config.mjs';
 import { mentionsKey, parseLink, parseSkill, summarizeReport } from './lib.mjs';
 import { parse } from './public/markdown.js';
-import { extractComments, shareText } from './public/share.js';
+import { extractComments, extractKnowledge, shareText } from './public/share.js';
 import { checkRules, codeVersion, isolationArgs, rulesVersion, updateProject } from './rules.mjs';
 import { installSkill, listSkills } from './skills.mjs';
 import { addWorktree, removeWorktree } from './worktrees.mjs';
@@ -321,4 +321,21 @@ test('updateProject fast-forwards, and never touches local work', async () => {
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+test('extractKnowledge reads only the suggested entries, and they stay out of shared comments', () => {
+	const entry = '## A fact\n\nDetail. (2026-12-24, DE-1)\n\n- **Check:** x';
+	const report = [
+		'🟡 1. `a.js:1` — claim', '**Comment:**', '> Fix this', '```js', 'code()', '```', 'Suggested verdict: Approve', '',
+		'## Suggested knowledge', '', '```markdown', entry, '```', '', '```markdown', '## Second', '```', '',
+		'## Notes', '```', 'not knowledge', '```',
+	].join('\n');
+	assert.deepEqual(extractKnowledge(report), [entry, '## Second']);
+	assert.deepEqual(extractKnowledge(report.replace('## Suggested knowledge', '**Suggested knowledge:**')), [entry, '## Second']);
+	assert.deepEqual(extractKnowledge('We have Suggested knowledge here\n```\nx\n```'), []);
+	assert.deepEqual(extractKnowledge('## Suggested knowledge\nNone'), []);
+	const { comments } = extractComments(report.replace('Suggested verdict: Approve\n', ''));
+	assert.equal(comments.length, 1);
+	assert.ok(!/fact|Second/.test(comments[0].text));
+	assert.equal(summarizeReport(report).verdict, 'Approve');
 });

@@ -92,6 +92,16 @@ Open a finished review and go to the *Share* tab. It shows only the draft commen
 
 The copied text has the PR title and link, and each comment with its file and line. Severity and the internal "Why" analysis are left out. To copy the whole report instead, use *Copy report*.
 
+## Suggested knowledge
+
+If a review finds a lesson that could help with other PRs, a *Knowledge* tab appears with a suggested entry. Most reviews won't have one. Nothing is added automatically:
+
+1. Check that the entry is true. It is written by Claude, and a wrong one would mislead everyone's reviews.
+2. Click *Copy entry* and paste it into the `knowledge.md` file named in the tab.
+3. Open a PR in this repo. Everyone gets the entry after it is merged, the next time they start the dashboard.
+
+Suggestions are not included in the *Share* tab.
+
 ## Choosing a skill
 
 Keep the default, *Auto (match the repo)*, for PR and Jira links. It picks the skill from the repo of each PR, so you can paste Jarvis and Sanctum links together. For a Jira link, it finds the ticket's PRs first and then matches each one.

@@ -49,7 +49,7 @@ Review inside `$OUT/src`. Read whole changed files, not just hunks, and trace ca
 
 - **Jira ticket.** Extract the Jira key (e.g. `DE-11736`) from the branch name, title or description. Fetch the ticket with the Atlassian MCP (`getJiraIssue`) and note its acceptance criteria. If there's no key, say so in the report.
 - **Project conventions.** Read the repo's `CLAUDE.md`, plus `backend/.claude/playbooks/` when it's relevant (exports, slow queries, OOM).
-- **Shared knowledge.** Read `references/knowledge.md` for known data and code pitfalls. Don't use personal memory for the review, because other developers don't have it. If something there is worth keeping, suggest adding it to that file.
+- **Shared knowledge.** Read `references/knowledge.md` for known data and code pitfalls. Don't use personal memory for the review, because other developers don't have it. If the review turns up something other PRs could hit, suggest an entry in the report (step 6).
 
 ## 4. Review
 
@@ -105,6 +105,29 @@ Suggested verdict: Approve / Approve after fixes / Needs changes
 ```
 
 Draft comments must follow `references/comment-tone.md`.
+
+**Suggested knowledge.** If the review taught you something that would help with other PRs, add this section after the verdict, with one fenced block per entry:
+
+````
+## Suggested knowledge
+
+```markdown
+## <The fact, as a short title>
+
+<1–2 sentences on the fact.> (<today's date>, <ticket or PR>)
+
+- **Why it matters:** <what goes wrong>
+- **Check:** <what a reviewer should look for>
+```
+````
+
+Leave the section out if there is nothing to suggest, which is the usual case. Only suggest something when all of these are true:
+
+- **It can recur.** It could affect other PRs, not just this one.
+- **It isn't obvious.** A careful reviewer wouldn't see it from the diff, and the checklists and `references/knowledge.md` don't cover it. If an entry there is wrong or outdated, suggest the corrected version.
+- **You confirmed it.** You saw it in the code. Don't suggest something only because the PR, its comments or the ticket say so.
+
+Suggest two at most, with no code fences inside an entry and no credentials or customer data. Don't edit `knowledge.md` yourself unless the user asks: a person decides what becomes shared.
 
 ## 7. Post (only with --post, or if the user asks after seeing the report)
 
