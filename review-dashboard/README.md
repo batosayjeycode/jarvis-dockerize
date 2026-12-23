@@ -32,10 +32,28 @@ REVIEW_DASHBOARD_PORT=4800 make review-dashboard
 
 ## Using it
 
-- **Links:** paste one or more Bitbucket PR links, Jira links or Jira keys. If a ticket has several PRs, or none that are open, you choose which to review.
+- **Links:** paste one or more Bitbucket PR links, Jira links or Jira keys. See [Reviewing several PRs](#reviewing-several-prs).
 - **Skill:** leave it on *Auto* to review PRs. See [Choosing a skill](#choosing-a-skill).
 - **Run at once:** 1 to 6 reviews, 3 by default. The rest wait as Pending. All of them share your Claude usage limits.
 - **Posting comments:** the dashboard never posts. Use *Copy resume command* to continue that review in a terminal, where the skill asks which comments to post.
+
+## Reviewing several PRs
+
+The PRs can be from the same repo, different repos, or a mix. Paste all the links into the *PR or Jira links* box, one per line:
+
+```
+https://bitbucket.org/Sociolla/jarvis-api/pull-requests/5348
+https://bitbucket.org/Sociolla/jarvis-api/pull-requests/5272
+https://bitbucket.org/Sociolla/sanctum-web/pull-requests/247
+DE-12386
+```
+
+Spaces or commas between links work too. Click *Start review* or press `Cmd+Enter` (`Ctrl+Enter` also works). `Enter` alone adds a new line.
+
+- **Each PR becomes its own review**, with its own status and report. You can add more links while other reviews are running.
+- **Jira tickets:** if a ticket has several PRs, or none that are open, tick the ones you want and click *Review selected*.
+- **Bad links don't block the others.** The valid ones start, and any that fail stay in the box with the reason shown.
+- **Duplicates are caught.** A PR that is already queued or running is not started twice.
 
 ## Choosing a skill
 
