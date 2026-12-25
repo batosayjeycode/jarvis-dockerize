@@ -1,0 +1,11 @@
+# Dev image for jarvis-web-v3. The Node version must match .nvmrc (checked by npm run verify:node-pin).
+# Pinned by the multi-arch index digest, so amd64 and arm64 hosts get the same release.
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+
+WORKDIR /app
+# Source is bind-mounted from the host. node_modules is NOT: Vite 8 ships native (Rolldown) binaries,
+# so the container keeps its own Linux node_modules in a named volume and reinstalls it whenever
+# package-lock.json changes. A stamp file records which lockfile was installed.
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+EXPOSE 8086
+CMD ["sh", "-c", "set -e; want=$(sha256sum package-lock.json | cut -d' ' -f1); have=$(cat node_modules/.lock-sha256 2>/dev/null || true); if [ \"$want\" != \"$have\" ]; then echo \"Installing dependencies (package-lock.json changed)...\"; npm ci --no-audit --no-fund; echo \"$want\" > node_modules/.lock-sha256; fi; exec npm run dev"]

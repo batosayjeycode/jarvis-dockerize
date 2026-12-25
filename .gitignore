@@ -13,6 +13,7 @@
 !/backend/
 !/frontend/
 !/review-dashboard/
+!/jarvis-web-v3/
 
 # Claude Code: keep shared config, ignore personal settings
 /.claude/settings.local.json
@@ -32,3 +33,7 @@
 !/frontend/config/
 /frontend/config/*
 !/frontend/config/default-local.env.js
+
+# jarvis-web-v3/ (the Vue 3 app has no repository yet; keep only the Docker setup files)
+/jarvis-web-v3/*
+!/jarvis-web-v3/Dockerfile.dev

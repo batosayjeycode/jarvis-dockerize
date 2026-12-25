@@ -5,6 +5,7 @@ NVM := source ~/.nvm/nvm.sh
 
 NODE_BACKEND := 22.23.4
 NODE_FRONTEND := 16.14.2
+# jarvis-web-v3 reads its version from jarvis-web-v3/.nvmrc (26.15.1).
 GIT_BRANCH ?= uat
 
 update-backend:
@@ -40,6 +41,10 @@ jarvis-new: update-backend update-frontend
 jarvis-new-dev:
 	docker compose -f docker-compose.dev.yml up --build
 
+# Legacy stack plus the Vue 3 app (jarvis-web-v3, http://localhost:8086).
+jarvis-v3-dev:
+	docker compose -f docker-compose.dev.yml --profile v3 up --build
+
 # ---------------------------------------------------------------------------
 # Dependency changes
 #
@@ -51,6 +56,7 @@ jarvis-new-dev:
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose") -f $(CURDIR)/docker-compose.dev.yml
 BACKEND_SERVICES := backend worker-export-data task-trigger-schedule-job
 FRONTEND_SERVICES := frontend
+FRONTEND_V3_SERVICES := frontend-v3
 
 # $(call restart_running,<services>): restarts the given services that are running.
 define restart_running
@@ -79,6 +85,15 @@ deps-frontend:
 	npm $(or $(ARGS),install) && \
 	$(call restart_running,$(FRONTEND_SERVICES))
 
+# Same, for jarvis-web-v3 (Node from its .nvmrc). The host install serves the editor and
+# type-checking; the container reinstalls its own Linux node_modules on restart when the lockfile changed.
+deps-frontend-v3:
+	$(NVM) && \
+	cd $(CURDIR)/jarvis-web-v3 && \
+	nvm install && \
+	npm $(or $(ARGS),install) && \
+	$(call restart_running,$(FRONTEND_V3_SERVICES))
+
 # Updates the private Git dependencies to their latest commit.
 update-sociolla-core:
 	$(NVM) && \
@@ -94,6 +109,9 @@ restart-backend:
 restart-frontend:
 	$(call restart_running,$(FRONTEND_SERVICES))
 
+restart-frontend-v3:
+	$(call restart_running,$(FRONTEND_V3_SERVICES))
+
 # Removes the old anonymous node_modules volumes of backend and frontend (from
 # before node_modules was bind-mounted). Run it before the first start after
 # updating; the two containers are recreated on the next start.
@@ -107,6 +125,7 @@ review-dashboard:
 	node review-dashboard/update.mjs && \
 	exec node review-dashboard/server.mjs
 
-.PHONY: update-backend update-frontend jarvis jarvis-dev jarvis-new jarvis-new-dev \
-	deps-backend deps-frontend update-sociolla-core restart-backend restart-frontend \
+.PHONY: update-backend update-frontend jarvis jarvis-dev jarvis-new jarvis-new-dev jarvis-v3-dev \
+	deps-backend deps-frontend deps-frontend-v3 update-sociolla-core restart-backend restart-frontend \
+	restart-frontend-v3 \
 	clean-old-volumes review-dashboard

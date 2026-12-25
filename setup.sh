@@ -49,11 +49,12 @@ CHECK_ONLY=false
 ENV_FILE="$ROOT_DIR/.env"
 # Docker Compose names the project after this folder.
 COMPOSE_PROJECT="$(basename "$ROOT_DIR" | tr '[:upper:]' '[:lower:]')"
-CONTAINER_SUFFIXES="backend worker_export_data task_trigger_schedule_job frontend redis rabbitmq"
+CONTAINER_SUFFIXES="backend worker_export_data task_trigger_schedule_job frontend frontend_v3 redis rabbitmq"
 DEFAULT_PREFIX="jarvis"
 DEFAULT_FRONTEND_PORT=8083
 DEFAULT_BACKEND_PORT=8990
 DEFAULT_RABBITMQ_UI_PORT=15673
+DEFAULT_FRONTEND_V3_PORT=8086
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -170,6 +171,7 @@ resolve_conflicts() {
   JARVIS_FRONTEND_PORT="$(env_get JARVIS_FRONTEND_PORT "$DEFAULT_FRONTEND_PORT")"
   JARVIS_BACKEND_PORT="$(env_get JARVIS_BACKEND_PORT "$DEFAULT_BACKEND_PORT")"
   JARVIS_RABBITMQ_UI_PORT="$(env_get JARVIS_RABBITMQ_UI_PORT "$DEFAULT_RABBITMQ_UI_PORT")"
+  JARVIS_FRONTEND_V3_PORT="$(env_get JARVIS_FRONTEND_V3_PORT "$DEFAULT_FRONTEND_V3_PORT")"
 
   if [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT")" ]]; then
     ok "This stack is already running, so its names and ports are in use by itself. Skipping the check."
@@ -195,6 +197,7 @@ resolve_conflicts() {
   resolve_port JARVIS_FRONTEND_PORT "$DEFAULT_FRONTEND_PORT" "Frontend"
   resolve_port JARVIS_BACKEND_PORT "$DEFAULT_BACKEND_PORT" "Backend"
   resolve_port JARVIS_RABBITMQ_UI_PORT "$DEFAULT_RABBITMQ_UI_PORT" "RabbitMQ UI"
+  resolve_port JARVIS_FRONTEND_V3_PORT "$DEFAULT_FRONTEND_V3_PORT" "Frontend v3"
 
   # The full setup configures the frontend in its own step and checks it there.
   if [[ "$CHECK_ONLY" == true ]]; then

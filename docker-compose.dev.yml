@@ -87,6 +87,25 @@ services:
     networks:
       - public-net
 
+  # Vue 3 rebuild (jarvis-web-v3). Opt-in: starts only with the "v3" profile (make jarvis-v3-dev),
+  # so a checkout without jarvis-web-v3/ still runs the legacy stack unchanged.
+  frontend-v3:
+    profiles: ["v3"]
+    build:
+      context: ./jarvis-web-v3
+      dockerfile: Dockerfile.dev
+    container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_frontend_v3
+    ports:
+      - "${JARVIS_FRONTEND_V3_PORT:-8086}:8086"
+    volumes:
+      - ./jarvis-web-v3:/app
+      # Linux node_modules (native binaries) kept apart from the host's macOS one.
+      - frontend-v3-node-modules:/app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - public-net
+
   redis:
     image: redis:6
     container_name: ${JARVIS_CONTAINER_PREFIX:-jarvis}_redis
@@ -102,3 +121,6 @@ services:
     restart: unless-stopped
     networks:
       - internal-net
+
+volumes:
+  frontend-v3-node-modules:

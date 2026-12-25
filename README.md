@@ -68,6 +68,16 @@ Access:
 - Backend → [http://localhost:8990](http://localhost:8990)
 - RabbitMQ → [http://localhost:15673](http://localhost:15673)
 
+### Vue 3 app (optional)
+
+If the `jarvis-web-v3/` folder exists, the Vue 3 rebuild can run next to the legacy frontend:
+
+```bash
+make jarvis-v3-dev    # the legacy stack plus jarvis-web-v3 → http://localhost:8086
+```
+
+The `frontend-v3` service is in the `v3` Compose profile, so `make jarvis-dev` and `make jarvis-new-dev` never start it, and a checkout without `jarvis-web-v3/` works unchanged. It uses Node.js **26.15.1** (from `jarvis-web-v3/.nvmrc`). Unlike the other services, it keeps its own Linux `node_modules` in a Docker volume, because Vite 8 ships platform-specific native binaries. The container reinstalls it on start whenever `package-lock.json` has changed. Change the host port with `JARVIS_FRONTEND_V3_PORT` in the root `.env`.
+
 ## 📜 Makefile Commands
 
 | Command                | Description                                                                                                                                                             |
@@ -113,6 +123,7 @@ The old branch-specific commands were removed. Use these instead:
 | Remove a library                             | `make deps-backend ARGS="uninstall lodash"` |
 | Update `sociolla-core` and `metric-collector` to their latest commit | `make update-sociolla-core`                 |
 | Restart only (after running `npm` yourself)  | `make restart-backend` / `make restart-frontend` |
+| Same, for the Vue 3 app                      | `make deps-frontend-v3 [ARGS="..."]` / `make restart-frontend-v3` |
 
 `ARGS` works the same way with `make deps-frontend`. Backend changes restart `backend`, `worker-export-data`, and `task-trigger-schedule-job`; frontend changes restart `frontend`. These commands use `docker compose` when it is available and fall back to `docker-compose` otherwise, and they can be run from any folder with `make -C <project-root> ...`.
 

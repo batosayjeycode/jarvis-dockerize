@@ -8,6 +8,7 @@ This is a Docker-compose monorepo that wires together two separate Bitbucket rep
 
 - **`backend/`** — `jarvis-api` (Node.js 22 / Express) — analytics API
 - **`frontend/`** — `jarvis-web` (Node.js 16 / Vue 2) — admin dashboard
+- **`jarvis-web-v3/`** (optional, no repository yet; only its `Dockerfile.dev` is tracked here) — Vue 3 + TypeScript rebuild of the dashboard (Node.js 26)
 
 Each directory has its own `CLAUDE.md` with detailed architecture notes. This root CLAUDE.md covers the cross-cutting Docker/Makefile setup only.
 
@@ -23,6 +24,7 @@ make jarvis-new      # new Docker CLI (docker compose)
 # Fast start: skip git pull / npm install, just (re)build containers
 make jarvis-dev      # old Docker CLI
 make jarvis-new-dev  # new Docker CLI
+make jarvis-v3-dev   # also start jarvis-web-v3 (Compose profile "v3")
 ```
 
 Use `make jarvis-dev` / `make jarvis-new-dev` during day-to-day development when dependencies haven't changed.
@@ -35,6 +37,7 @@ make deps-backend ARGS="install lodash"    # add or upgrade a library (also: ARG
 make deps-frontend [ARGS="..."]            # same for the frontend
 make update-sociolla-core                  # update sociolla-core and metric-collector to their latest commit
 make restart-backend / restart-frontend    # restart only
+make deps-frontend-v3 / restart-frontend-v3  # same for jarvis-web-v3
 make clean-old-volumes                     # one-time: remove old anonymous node_modules volumes (run before the first start after updating)
 ```
 
@@ -43,13 +46,14 @@ make clean-old-volumes                     # one-time: remove old anonymous node
 | Service | Host port | Container port |
 |---|---|---|
 | Frontend (Vue dev server) | 8083 | 8081 |
+| Frontend v3 (Vite dev server, profile `v3`) | 8086 | 8086 |
 | Backend (Express API) | 8990 | 8989 |
 | RabbitMQ management UI | 15673 | 15672 |
 | Redis | internal only | 6379 |
 
 RabbitMQ default credentials: `guest` / `guest`.
 
-These are the defaults. Container names (`${JARVIS_CONTAINER_PREFIX:-jarvis}_*`) and host ports (`JARVIS_FRONTEND_PORT`, `JARVIS_BACKEND_PORT`, `JARVIS_RABBITMQ_UI_PORT`) can be overridden in the git-ignored root `.env`. `./setup.sh --check-conflicts` detects clashes with other containers or processes and writes free values there.
+These are the defaults. Container names (`${JARVIS_CONTAINER_PREFIX:-jarvis}_*`) and host ports (`JARVIS_FRONTEND_PORT`, `JARVIS_BACKEND_PORT`, `JARVIS_RABBITMQ_UI_PORT`, `JARVIS_FRONTEND_V3_PORT`) can be overridden in the git-ignored root `.env`. `./setup.sh --check-conflicts` detects clashes with other containers or processes and writes free values there.
 
 ## Docker Compose Services (`docker-compose.dev.yml`)
 
@@ -59,6 +63,7 @@ These are the defaults. Container names (`${JARVIS_CONTAINER_PREFIX:-jarvis}_*`)
 | `worker-export-data` | RabbitMQ consumer for data exports (`app/workers/export-data-jarvis/`) |
 | `task-trigger-schedule-job` | Cron-style scheduled job trigger (`app/tasks/trigger-scheduled-jobs/`) |
 | `frontend` | Vue dev server with HMR |
+| `frontend-v3` | Vite dev server for `jarvis-web-v3`; profile `v3` only. Its Linux `node_modules` lives in a named volume (native Vite binaries) and is reinstalled on start when `package-lock.json` changed |
 | `redis` | `redis:6`; internal network only |
 | `rabbitmq` | `rabbitmq:3-management`; internal network only |
 
@@ -84,6 +89,7 @@ Both sub-repos default to the `uat` branch; set `GIT_BRANCH` (e.g. `make jarvis-
 
 - Backend: **v22.23.4** (managed via NVM)
 - Frontend: **v16.14.2** (managed via NVM)
+- jarvis-web-v3: **v26.15.1**, from `jarvis-web-v3/.nvmrc`; `npm run verify:node-pin` checks it against `package.json` and `Dockerfile.dev`
 
 The Makefile switches NVM versions automatically when running `make jarvis` / `make jarvis-new`.
 
