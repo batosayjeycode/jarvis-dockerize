@@ -6,7 +6,7 @@ Act as a senior Vue.js architect working inside `frontend-v3/`, the new Vue 3 fr
 
 **Input**: $ARGUMENTS — optional focus area (e.g. a specific component or theme name). If empty, perform the full theme migration described below.
 
-The goal: make `frontend-v3/` visually consistent with `frontend/` while introducing a clean, global, modular theme architecture — built with Sass/SCSS and CSS variables — that allows additional themes to be added and switched in the future. Vue 3, Composition API, `<script setup>`, JavaScript only — no TypeScript. (Sass/SCSS is a CSS preprocessor, not TypeScript — the JS-only rule governs application code, not stylesheets.)
+The goal: make `frontend-v3/` visually consistent with `frontend/` while introducing a clean, global, modular theme architecture — built with Sass/SCSS and CSS variables — that allows additional themes to be added and switched in the future. Vue 3, Composition API, `<script setup lang="ts">`, TypeScript (strict) for application code. Sass/SCSS is used for stylesheets.
 
 ---
 
@@ -22,11 +22,11 @@ project/
 - `frontend/` is the source of truth for the current visual theme. Inspect it only — never modify it unless explicitly requested.
 - All implementation happens inside `frontend-v3/`.
 - Do not blindly copy the Vue 2 architecture — rebuild the theme using a clean Vue 3-compatible architecture.
-- Do not introduce TypeScript.
+- Write application code (theme entry point, theme-switching function) in TypeScript; styles stay in Sass/SCSS.
 
 ## 1. Non-goals
 
-Do not: redesign the existing UI, change business logic, change API behavior, change backend code, migrate the entire Vue 2 application, modify `frontend/`, introduce TypeScript, replace the existing UI framework unless required, create unnecessary abstractions, force all styles into a single file, replace CSS custom properties with Sass variables for values that must change at runtime, or build a theme system more complicated than necessary.
+Do not: redesign the existing UI, change business logic, change API behavior, change backend code, migrate the entire Vue 2 application, modify `frontend/`, replace the existing UI framework unless required, create unnecessary abstractions, force all styles into a single file, replace CSS custom properties with Sass variables for values that must change at runtime, or build a theme system more complicated than necessary.
 
 ## 2. Analyze the existing theme first
 
@@ -47,32 +47,32 @@ Prefer a structure like this, adjusted to what `frontend-v3/` already has — do
 ```text
 frontend-v3/
 └── src/
-    ├── themes/
-    │   ├── default/
-    │   │   ├── _variables.scss
-    │   │   ├── _colors.scss
-    │   │   ├── _typography.scss
-    │   │   ├── _components.scss
-    │   │   └── index.scss
-    │   │
-    │   ├── dark/
-    │   │   ├── _variables.scss
-    │   │   ├── _colors.scss
-    │   │   ├── _typography.scss
-    │   │   ├── _components.scss
-    │   │   └── index.scss
-    │   │
-    │   ├── index.scss
-    │   └── index.js
-    ├── components/
+    ├── ui/
+    │   └── tokens/
+    │       └── themes/
+    │           ├── default/
+    │           │   ├── _variables.scss
+    │           │   ├── _colors.scss
+    │           │   ├── _typography.scss
+    │           │   ├── _components.scss
+    │           │   └── index.scss
+    │           │
+    │           ├── dark/
+    │           │   ├── _variables.scss
+    │           │   ├── _colors.scss
+    │           │   ├── _typography.scss
+    │           │   ├── _components.scss
+    │           │   └── index.scss
+    │           │
+    │           ├── index.scss
+    │           └── index.ts
+    ├── app/
+    ├── platform/
     ├── features/
-    ├── composables/
-    ├── services/
-    ├── utils/
-    └── main.js
+    └── main.ts
 ```
 
-Underscore-prefixed `.scss` files are Sass partials (not compiled on their own); `index.scss` in each theme folder assembles them, and the top-level `themes/index.scss` assembles the themes. `themes/index.js` is the only JS entry point — it imports the compiled stylesheet and exposes the theme-switching function.
+Underscore-prefixed `.scss` files are Sass partials (not compiled on their own); `index.scss` in each theme folder assembles them, and the top-level `themes/index.scss` assembles the themes. All paths below are relative to `src/ui/tokens/` (the design-token layer of the modernization roadmap). `themes/index.ts` is the only TypeScript entry point — it imports the compiled stylesheet and exposes the theme-switching function.
 
 Check `frontend-v3/package.json` for a `sass` devDependency before starting — Vite compiles `.scss` out of the box, but only once the `sass` package is installed (`npm install -D sass`).
 
@@ -167,7 +167,7 @@ Only create tokens that are useful — don't turn every value into a variable (S
 The theme must be globally available — individual components should never import a theme partial manually:
 
 ```text
-main.js → import '@/themes' → compiled CSS variables + component styles → all Vue components
+main.ts → import '@/ui/tokens/themes' → compiled CSS variables + component styles → all Vue components
 ```
 
 ```scss
@@ -178,22 +178,24 @@ main.js → import '@/themes' → compiled CSS variables + component styles → 
 @use './components';
 ```
 
-```js
-// themes/index.js
+```ts
+// themes/index.ts
 import './index.scss'
 
-const DEFAULT_THEME = 'default'
+export type ThemeName = 'default'
 
-export function applyTheme(theme = DEFAULT_THEME) {
+const DEFAULT_THEME: ThemeName = 'default'
+
+export function applyTheme(theme: ThemeName = DEFAULT_THEME): void {
   document.documentElement.setAttribute('data-theme', theme)
 }
 
 applyTheme()
 ```
 
-```js
-// main.js
-import '@/themes'
+```ts
+// main.ts
+import '@/ui/tokens/themes'
 ```
 
 ## 7. Future theme switching infrastructure
@@ -258,9 +260,9 @@ Verify the result matches `frontend/` as closely as practical: page background, 
 
 Sass compiles to static CSS at build time — there's no runtime preprocessing cost, so prefer it over any CSS-in-JS or inline-style approach for theme values. Prefer CSS variables, statically compiled CSS, centralized theme loading, and minimal JS for theme switching (an attribute toggle). Avoid unnecessary watchers, repeated DOM manipulation, duplicated `@use`/`@forward` output, and dynamically generating large amounts of CSS at runtime.
 
-## 12. Vue 3 / JS-only requirements
+## 12. Vue 3 / TypeScript requirements
 
-Vue 3, Composition API, `<script setup>`, JavaScript only for application code. No `*.ts` files, no `interface`/`type`/`<T>`/`defineProps<Type>()`/`defineEmits<Type>()`. Use JSDoc only when genuinely useful. Sass/SCSS (`.scss`) is expected and encouraged for styling — it is not TypeScript and this rule does not apply to it.
+Vue 3, Composition API, `<script setup lang="ts">`, strict TypeScript for application code (`*.ts`, type-based `defineProps`/`defineEmits`, no `any`), following the `vue3-modular-architecture` TypeScript rules. Sass/SCSS (`.scss`) is expected and encouraged for styling.
 
 ---
 
@@ -268,8 +270,8 @@ Vue 3, Composition API, `<script setup>`, JavaScript only for application code. 
 
 1. **Repository analysis** — inspect `frontend/` and `frontend-v3/`: Vue version, style architecture, global style entry points, UI framework, existing theme files/variables/classes, existing `frontend-v3` architecture, and whether `sass` is already a dependency.
 2. **Theme mapping** — map legacy styles → color tokens → typography tokens → spacing tokens → component styles → global styles. Identify what's global vs. theme-specific vs. component-specific vs. layout-specific vs. framework overrides.
-3. **Theme foundation** — create `frontend-v3/src/themes/default/` with `_variables.scss`, `_colors.scss`, `_typography.scss`, `_components.scss`, and `index.scss`; install `sass` if missing.
-4. **Global integration** — wire `themes/index.js` (which imports the compiled `themes/index.scss`) into the Vue 3 app entry point so it loads automatically on startup.
+3. **Theme foundation** — create `frontend-v3/src/ui/tokens/themes/default/` with `_variables.scss`, `_colors.scss`, `_typography.scss`, `_components.scss`, and `index.scss`; install `sass` if missing.
+4. **Global integration** — wire `themes/index.ts` (which imports the compiled `themes/index.scss`) into the Vue 3 app entry point so it loads automatically on startup.
 5. **Future theme infrastructure** — implement the minimum architecture needed to add another theme (e.g. `dark`), scoped via `[data-theme="…"]` and forwarding shared component partials, without touching business components.
 6. **Component verification** — check representative components: button, input, select, table, modal, dropdown, navigation, card, form, loading state, empty state, error state.
 7. **Final review** — see checklist below.
@@ -278,7 +280,7 @@ Vue 3, Composition API, `<script setup>`, JavaScript only for application code. 
 
 - **Architecture**: Is the theme centralized? Is the structure easy to understand? Can another theme be added easily? Are business components independent from theme implementation?
 - **Sass/CSS**: Are styles duplicated? Are theme values centralized? Are hardcoded theme values unnecessarily repeated? Are global styles actually global? Do components reference CSS variables only — never a Sass variable directly? Is `@use`/`@forward` used to share partials instead of copy-pasting?
-- **Vue**: Is Vue 3 used correctly? Is `<script setup>` used? Is JavaScript-only maintained for application code (Sass/SCSS is expected for styling)?
+- **Vue**: Is Vue 3 used correctly? Is `<script setup>` used? Is application code strict TypeScript that passes `vue-tsc` (Sass/SCSS for styling)?
 - **Performance**: Is theme loading efficient? Any unnecessary watchers? Is runtime CSS generation avoided (styles compiled ahead of time)?
 - **Safety**: Was `frontend/` left unchanged? Are all modifications contained within `frontend-v3/`?
 
@@ -292,7 +294,7 @@ Report back with: the modular Sass/SCSS theme architecture created in `frontend-
 
 1. `frontend/` is read-only reference material — never modify it.
 2. All implementation lives inside `frontend-v3/`.
-3. JavaScript only for application code — never introduce TypeScript. Sass/SCSS is expected and is not an exception to work around.
+3. Strict TypeScript for application code; Sass/SCSS for styles.
 4. Vue 3, Composition API, `<script setup>`.
 5. Inspect the actual codebase before assuming how the legacy theme works.
 6. Use Sass variables/maps to organize and author tokens; emit them as CSS custom properties for anything that must be switchable at runtime.

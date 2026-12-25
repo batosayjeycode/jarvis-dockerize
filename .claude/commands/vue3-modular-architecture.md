@@ -1,348 +1,389 @@
 ---
-description: Build, refactor, or migrate Vue 3 code inside frontend-v3/ following feature-based modular architecture, Composition API, and API load-all/pagination optimization rules — including mandatory invocation of the vue3-theme-migration workflow
+description: Build, refactor, or migrate Vue 3 + TypeScript code inside frontend-v3/ following the modernization roadmap architecture (app/platform/ui/features layers, TanStack Query server state, URL state, Zod contracts), strict typing, and load-all/pagination optimization rules — including mandatory invocation of the vue3-theme-migration workflow
 ---
 
-Act as a senior Vue.js architect working inside `frontend-v3/`, the new Vue 3 frontend being built alongside the existing `frontend/` (legacy Vue 2) app.
+Act as a senior Vue.js + TypeScript architect working inside `frontend-v3/`, the new Vue 3 frontend that replaces the legacy Vue 2 app (`frontend/`) route by route.
 
-**Input**: $ARGUMENTS — the feature/domain to build, refactor, or migrate, e.g. `cancel-refund` or `data-review`. If empty, apply these rules to whatever Vue 3 code is currently being discussed.
+**Input**: $ARGUMENTS — the feature/domain or route to build, refactor, or migrate, e.g. `cancel-refund` or `/general-config/task-scheduler`. If empty, apply these rules to whatever Vue 3 code is currently being discussed.
 
-The goal is code that is modular, maintainable, scalable, easy to test, easy to optimize, non-repetitive, short at the component level, and efficient with large datasets (including client-side pagination when appropriate).
+The goal is code that is modular, strictly typed, at functional parity with legacy, fast (no redundant requests), accessible, easy to test, and short at the component level.
+
+**Source of truth.** This skill condenses the modernization roadmap in `JARVIS_UI_UX_MODERNIZATION_TASKS/` (if it exists in the working tree): `02-TARGET-ARCHITECTURE.md` (stack, layers, state model, caching, security, banned patterns) and the **Page Migration Standard** in `PHASE-3-DASHBOARD-ANALYTICS.md`. If this skill and the roadmap disagree, the roadmap wins — say so and follow it.
 
 ---
 
-## 0. Project boundary: `frontend-v3/`
+## 0. Project boundary
 
 ```text
 project/
-├── backend/
-├── frontend/       # existing/legacy Vue 2 app — functional reference only
-└── frontend-v3/    # new Vue 3 app — all new work goes here
+├── backend/        # jarvis-api — never modified by frontend work
+├── frontend/       # legacy Vue 2 app — functional reference only (read-only)
+└── frontend-v3/    # Vue 3 + TypeScript app — all new work goes here
 ```
 
-- All new Vue 3 development happens inside `frontend-v3/`.
-- Do **not** modify `frontend/` unless explicitly asked.
-- Do **not** copy the Vue 2 architecture from `frontend/` blindly — inspect it only for functional reference (routes, API endpoints, request/response shapes, business rules, permissions, validation, UI behavior).
-- Do **not** introduce TypeScript into `frontend-v3/`.
+- All new work happens inside `frontend-v3/`. Do **not** modify `frontend/` or `backend/` unless explicitly asked.
+- Use `frontend/` only as a **specification**: routes, endpoints, request/response shapes, business rules, permissions, validation, URL query formats, UI behaviour. Never transliterate its architecture.
+- **No backend changes, no API contract changes.** v3 must send the same requests (paths, params, bodies) that legacy sends.
+- **Functional parity.** Calculations, defaults (date presets, timezones), filter semantics, permission checks and export columns match legacy. If you find a legacy bug, report it — don't silently "fix" it.
 
-**Migration flow** when porting a feature from `frontend/` to `frontend-v3/` — rebuild it, don't transliterate it:
+**Migration flow** — rebuild, don't transliterate:
 
 ```text
-Existing Vue 2 feature → understand behavior → identify API dependencies →
-identify business rules → identify reusable UI → identify pagination/filter/sort behavior →
-redesign for Vue 3 → extract composables → extract API modules → extract reusable
-components → optimize API calls and data flow → implement inside frontend-v3/
+Legacy route → read inventory row (permissions, tabs, query keys, endpoints) → read legacy view/mixins as spec →
+write features/<x>/README.md (business rules) → capture request/response shapes as Zod schemas →
+design module (views/components/composables/model/api) → implement with ui/ primitives + platform/ services →
+verify parity (requests, values, exports, URL, permissions) → mark route ready for cutover
 ```
 
 ---
 
 ## 1. Core technology
 
-Vue 3, Composition API, `<script setup>`, **JavaScript only**, Pinia, Vue Router, REST via a centralized HTTP client (Axios-based).
+Vue 3.5 (stable), Composition API, `<script setup lang="ts">`, **TypeScript (strict)**, Vite, Vue Router, Pinia (session/UI state only), **TanStack Query (`@tanstack/vue-query`) for all server state**, axios via `platform/http`, **Zod** for API contracts and forms, VueUse for utilities, `@tanstack/vue-table` + `@tanstack/vue-virtual` for grids, date-fns + `@date-fns/tz` for dates, Vitest + `@vue/test-utils` for tests, Storybook for `ui/`.
 
-**No TypeScript.** No `*.ts` files, no `interface`, `type`, `<T>`, `defineProps<Type>()`/`defineEmits<Type>()`. Use `*.js`/`*.vue` only. Use JSDoc sparingly, only where genuinely useful:
+The Node.js version is pinned (`frontend-v3/.nvmrc`, `engines`, Docker, CI). Use exactly that version; never below 22.23.4.
 
-```js
-/**
- * @param {Object} params
- * @returns {Promise<Object>}
- */
-export const getCancelRefund = (params) => http.get('/v2/cancel-refund', { params })
-```
+Do not add a library outside the roadmap stack without an ADR (licence, pinned-Node compatibility, bundle cost, `npm audit`).
+
+## 2. TypeScript rules
+
+**Compiler settings** (`tsconfig.app.json`, checked by `vue-tsc --noEmit` in `npm run type-check`):
+
+- `"strict": true`, `"noUncheckedIndexedAccess": true`, `"noImplicitOverride": true`, `"exactOptionalPropertyTypes": true`, `"noFallthroughCasesInSwitch": true`, `"verbatimModuleSyntax": true`, `"isolatedModules": true`.
+- Path alias `@/*` → `src/*` (same in `vite.config.ts`).
+- `npm run type-check` must pass before every push; CI blocks on type errors.
+
+**File types**: application code is `*.ts` and `*.vue` with `<script setup lang="ts">`. No new `*.js` files in `src/`.
+
+**Typing rules**:
+
+1. **No `any`.** Use `unknown` and narrow it (`@typescript-eslint/no-explicit-any: error`). A justified escape needs an inline comment.
+2. **No non-null assertions (`!`)** and no `as` casts to silence errors (`as const` and casts after a runtime check are fine).
+3. **API types are inferred from Zod schemas** — never a hand-written duplicate `interface` for an API response (see §7).
+4. **Props/emits/models are type-based**: `defineProps<{…}>()` + `withDefaults`, `defineEmits<{ select: [id: number] }>()`, `defineModel<string>()`.
+5. `import type { … }` for type-only imports.
+6. **Exported functions declare return types** (composables, API functions, utils).
+7. Discriminated unions for UI state; `interface` only for extendable object contracts.
+8. Generics for reusable composables/components (`useDataset<T>`, `<script setup lang="ts" generic="T">`).
+9. Route params/query are parsed through `useUrlState` schemas — never cast.
+10. Env vars are declared in `src/env.d.ts` and validated once in `platform/config.ts`.
 
 ---
 
-## 2. Core architecture principle: feature-based, not file-type-based
-
-Avoid one giant `components/` / `api/` / `stores/` / `views/` holding every domain's files. Prefer:
+## 3. Layered architecture
 
 ```text
-features/
-├── cancel-refund/
-├── data-review/
-├── saved-query/
-├── scheduler/
-├── resources/
-└── general-config/
+┌──────────── app/ ─────────── App.vue · router · shell (sidebar, top bar, breadcrumbs, country switcher, error boundary) · providers
+├──────────── features/<x>/ ── views · components · composables · model · api   (one folder per business domain)
+├──────────── platform/ ────── http · query · url-state · auth · rbac · country · format · export · realtime · jobs · config · telemetry
+├──────────── ui/ ──────────── tokens (themes) · primitives (UiButton…) · patterns (UiFilterBar, UiKpiCard) · chart · table · icons
+└──────────── mocks/ ───────── MSW handlers + synthetic data — dev/test only
 ```
 
-Each feature is self-contained.
+**Import rules** (enforced by ESLint boundary rules — fix the design, don't disable the rule):
 
-## 3. Folder structure
+| From | May import | Must not import |
+|---|---|---|
+| `ui/` | `ui/`, `platform/format` | `features/`, other `platform/`, axios |
+| `features/<a>/` | `ui/`, `platform/`, `contracts/`, its own folders, **another feature's `index.ts` only** | another feature's internals, axios, `mocks/` |
+| `platform/` | `platform/`, `contracts/`, third-party | `features/`, `ui/` |
+| `app/` | everything except `mocks/` | — |
+| production code | — | `mocks/` (only `main.ts` loads it, behind the compile-time mock flag) |
+
+## 4. Folder structure
 
 ```text
-src/
+frontend-v3/src/
+├── main.ts                       # createApp, Pinia, VueQueryPlugin, router, errorHandler; conditional MSW start
+├── env.d.ts
 ├── app/
-│   ├── router/index.js
-│   ├── store/index.js
-│   └── App.vue
-├── assets/
-├── components/
-│   ├── common/
-│   └── layout/
-├── composables/
-│   ├── usePagination.js
-│   ├── useModal.js
-│   ├── useLoading.js
-│   └── useDebounce.js
+│   ├── App.vue
+│   ├── router/                   # routes.generated.ts (from route inventory), guards.ts
+│   └── shell/                    # AppShell, Sidebar, TopBar, Breadcrumbs, CountrySwitcher, UserMenu, ErrorBoundary
+├── platform/
+│   ├── config.ts                 # typed, Zod-validated import.meta.env
+│   ├── http/                     # axios client + interceptors (legacy contract), ApiError + isApiError
+│   ├── query/                    # client.ts, keys.ts, policies.ts, purge.ts, useDataset.ts, invalidation.md
+│   ├── url-state/                # useUrlState(schema)
+│   ├── auth/                     # session (legacy login/SSO/me contract), storage.ts (ONLY localStorage access)
+│   ├── rbac/                     # hasAccess, hasAccessAny, countryKeySuffix
+│   ├── country/                  # active country, COUNTRY_CONFIG, BU maps
+│   ├── format/                   # date (+tz presets), number, currency
+│   ├── export/                   # sanitized CSV/XLSX (lazy)
+│   ├── realtime/  jobs/          # socket service, usePolling
+│   └── telemetry/
+├── ui/
+│   ├── tokens/themes/            # Sass + CSS variables (owned by the vue3-theme-migration skill)
+│   ├── primitives/               # UiButton, UiInput, UiMultiSelect, UiDateRangePicker, UiModal, UiTabs, …
+│   ├── patterns/                 # UiPageHeader, UiFilterBar, UiKpiCard, UiEmptyState, UiErrorState, UiFreshness
+│   ├── chart/  table/  icons/    # UiChart (lazy), UiDataTable, UiIcon
 ├── features/
 │   └── <feature-name>/
-│       ├── api/
-│       ├── components/
-│       ├── composables/
-│       ├── stores/
-│       ├── utils/
-│       └── views/
-├── services/
-│   ├── http.js
-│   └── auth.js
-├── utils/
-│   ├── date.js
-│   ├── format.js
-│   └── validation.js
-└── main.js
+│       ├── README.md             # business rules captured from legacy
+│       ├── api/                  # <name>.api.ts, <name>.schema.ts (Zod), <name>.keys.ts (query-key factory)
+│       ├── composables/          # use<Name>Query.ts, use<Name>Filters.ts (URL schema), use<Name>Table.ts
+│       ├── model/                # pure calculations/formatters (no Vue, no IO)
+│       ├── components/           # one per tab / section / widget / table
+│       ├── views/                # route components (thin)
+│       ├── stores/               # only if the feature has genuinely shared client state (rare)
+│       └── index.ts              # public surface: routes, public components/composables
+├── contracts/                    # shared Zod schemas (session, paging envelope, ApiError)
+└── mocks/                        # config/ data/ fixtures/ handlers/ services/  (MSW, dev/test only)
 ```
 
-Don't create folders a small feature doesn't need.
+Don't create folders a feature doesn't need. Generic, reusable things go to `ui/` or `platform/`, not a top-level `components/`, `composables/` or `utils/` grab bag.
 
-## 4. Component responsibility
+## 5. Component responsibility
 
-Components handle UI, interaction, props, emits, rendering — nothing else. Move API logic, business logic, data transformation, complex state, and reusable logic out into composables, API modules, stores, utils, or child components. A component must never become a "God Component."
+- Components render, handle interaction, props and emits — nothing else. API calls, business rules, data shaping and URL syncing live in composables, `model/`, or `platform/`.
+- **Views are thin** (target < 200 lines): compose `UiPageHeader`, filter bar, widgets/tables. Other components target < 300 lines; split by tab/section/widget.
+- Use `ui/` primitives and patterns for every control. Don't hand-roll buttons, selects, modals, tables, tabs or empty/error states inside features.
+- Every data widget/table renders the four states: **loading** (dimension-matched skeleton), **first-time empty**, **no-match** (with a one-click Clear filters), **error** (`UiErrorBoundary` + Retry).
+- Permission-dependent UI uses `v-if` with `platform/rbac` (never CSS hiding).
 
-## 5. Always use `<script setup>`
+## 6. Always use `<script setup lang="ts">`
 
 ```vue
-<script setup>
-const { items, loading, fetchData } = useCancelRefund()
-onMounted(fetchData)
+<script setup lang="ts">
+import { useCancelRefundFilters } from '../composables/useCancelRefundFilters'
+import { useCancelRefundListQuery } from '../composables/useCancelRefundListQuery'
+
+const filters = useCancelRefundFilters()
+const { data, isPending, isError, refetch } = useCancelRefundListQuery(filters.state)
 </script>
 ```
 
-Avoid the Options API for new code unless there's a specific compatibility reason.
-
-## 6. Composable architecture
-
-Extract business logic into single-responsibility composables (`features/<name>/composables/use<Name>.js`):
-
-```js
-import { ref, computed } from 'vue'
-import { getCancelRefund } from '../api/cancelRefund.api'
-
-export function useCancelRefund() {
-  const items = ref([])
-  const loading = ref(false)
-  const page = ref(1)
-  const total = ref(0)
-
-  const fetchData = async () => {
-    loading.value = true
-    try {
-      const response = await getCancelRefund({ page: page.value })
-      items.value = response.data
-      total.value = response.total
-    } finally {
-      loading.value = false
-    }
-  }
-
-  const hasData = computed(() => items.value.length > 0)
-
-  return { items, loading, page, total, hasData, fetchData }
-}
-```
-
-Avoid one huge composable covering an entire feature.
-
-## 7. API layer
-
-Components must never call Axios directly. Flow:
-
-```text
-Component → Composable → Feature API → HTTP Service → Backend
-```
-
-```js
-// features/<name>/api/cancelRefund.api.js
-import http from '@/services/http'
-
-export const getCancelRefund = (params) => http.get('/v2/cancel-refund', { params })
-```
-
-## 8. Shared HTTP service
-
-One centralized client at `services/http.js` owns base URL, auth, headers, interceptors, error handling, timeout. Feature API modules use it — don't spin up independent Axios instances.
-
-## 9. Pinia rules
-
-Local state (ref/reactive/composable) for: pagination, sorting, temporary filters, modal state, form state, table loading, temporary UI state.
-
-Pinia only for genuinely shared state: authentication, user, permissions, global config, notifications, shared app state.
+No Options API, no mixins.
 
 ---
 
-## 10. IMPORTANT — API load-all optimization
+## 7. API layer (typed contracts)
 
-Where the dataset size is safe and practical: **load the dataset once, then paginate/filter/sort/search client-side**, instead of firing a new request per page.
-
-Avoid:
+Flow:
 
 ```text
-GET /v2/cancel-refund?page=1 → GET ?page=2 → GET ?page=3 (per click)
+Component → feature composable → TanStack Query → feature api/ (Zod-validated) → platform/http → Backend
 ```
 
-Prefer:
+```ts
+// features/cancel-refund/api/cancelRefund.schema.ts
+import { z } from 'zod'
 
-```text
-GET /v2/cancel-refund → allItems in memory → client filter → client sort →
-client paginate → page changes trigger NO API request
+export const cancelRefundItemSchema = z.object({
+  id: z.number(),
+  orderCode: z.string(),
+  amount: z.number(),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  createdAt: z.string(),
+})
+export const cancelRefundListSchema = z.object({ data: z.array(cancelRefundItemSchema), total: z.number() })
+
+export type CancelRefundItem = z.infer<typeof cancelRefundItemSchema>
+export type CancelRefundList = z.infer<typeof cancelRefundListSchema>
 ```
 
-## 11. Reusable client-side list composable
+```ts
+// features/cancel-refund/api/cancelRefund.api.ts
+import { http } from '@/platform/http'
+import { cancelRefundListSchema, type CancelRefundList } from './cancelRefund.schema'
 
-```js
-const {
-  allItems, visibleItems, loading, page, limit, total, filter, sort, fetchAll
-} = useClientList({ fetcher: getCancelRefund })
+export interface CancelRefundParams {
+  start_date?: string
+  end_date?: string
+  search?: string
+}
+
+export async function getCancelRefund(
+  params: CancelRefundParams,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<CancelRefundList> {
+  const response = await http.get<unknown>('/v2/cancel-refund', { params, signal })
+  return cancelRefundListSchema.parse(response.data)
+}
 ```
 
-Responsible for: fetch-once, keeping the original dataset, filtering, searching, sorting, pagination, total count, loading/error state, resetting pagination on filter change.
+Rules:
 
-## 12. Separate original data from display data
+- **Components and composables never import axios.** Only `api/` modules call `platform/http`.
+- `platform/http` owns the legacy interceptor contract (Bearer token, `country_code` injection, `url_track`, timeouts, 401 handling, timeout dialog, error toasts). Never create another axios instance.
+- Response data is `unknown` until a schema parses it. For very large payloads, validate in dev/mock mode only (`safeParse` + warning) and document the exception beside the function.
+- **Param names and formats equal what legacy sends** (e.g. `start_date`, `order_by`, `order_by_type`) — types describe the existing contract, they never change it.
+- Always forward `signal` so superseded requests are aborted.
 
-Never mutate the original API dataset. Pipeline:
+## 8. Server state — TanStack Query (never Pinia, never long-lived refs)
 
-```js
-const allItems = ref([])
-const filteredItems = computed(() => allItems.value.filter(...))
-const sortedItems = computed(() => [...filteredItems.value].sort(...))
-const visibleItems = computed(() => {
-  const start = (page.value - 1) * limit.value
-  return sortedItems.value.slice(start, start + limit.value)
+**Query keys** come from `platform/query/keys.ts` and are scoped by tenant (country) and user:
+
+```ts
+// features/cancel-refund/api/cancelRefund.keys.ts
+import { scopedKey } from '@/platform/query/keys'
+import type { CancelRefundParams } from './cancelRefund.api'
+
+export const cancelRefundKeys = {
+  all: () => scopedKey('listing', 'cancel-refund'),
+  list: (params: CancelRefundParams) => scopedKey('listing', 'cancel-refund', params),
+}
+// → [country, userId, 'listing', 'cancel-refund', normalizedParams]
+```
+
+**Query composables** pick a **domain policy** — never hard-code `staleTime`/`gcTime`:
+
+```ts
+// features/cancel-refund/composables/useCancelRefundListQuery.ts
+import { useQuery } from '@tanstack/vue-query'
+import { computed, type MaybeRefOrGetter, toValue } from 'vue'
+import { policy } from '@/platform/query/policies'
+import { getCancelRefund, type CancelRefundParams } from '../api/cancelRefund.api'
+import { cancelRefundKeys } from '../api/cancelRefund.keys'
+
+export function useCancelRefundListQuery(params: MaybeRefOrGetter<CancelRefundParams>) {
+  return useQuery({
+    queryKey: computed(() => cancelRefundKeys.list(toValue(params))),
+    queryFn: ({ signal }) => getCancelRefund(toValue(params), { signal }),
+    ...policy('listing'),
+  })
+}
+```
+
+| Domain | staleTime | gcTime | Behaviour |
+|---|---|---|---|
+| `filter-metadata` | 30 min | 60 min | manual refresh / reload |
+| `dashboard-kpi` | 5 min | 15 min | stale-while-revalidate + Refresh button (`UiFreshness`) |
+| `listing` | 2 min | 10 min | refetch on focus when stale; invalidate on mutation |
+| `scheduler` | 30 s | 5 min | invalidate on trigger/edit; poll only while a job runs and the tab is visible |
+| `profile-permission` | 15 min | session | cleared on role/country change and logout |
+| `uncached` | 0 | 0 | `check-permission`, export triggers, auth — never cached |
+
+Rules:
+
+- **Mutations** use `useMutation` and declare which key prefixes they invalidate (see `platform/query/invalidation.md`). No optimistic updates (parity risk).
+- **Never copy query data** into Pinia, `ref`s that outlive the component, or browser storage. Derive with `computed`.
+- **Purge** (`platform/query/purge.ts`) runs on logout, 401, country switch, user change, role change — don't add ad-hoc cache clearing.
+- **Prefetch** critical data via route `meta.criticalQueries` and `queryClient.prefetchQuery` (permission-checked, silent on error).
+- Background/prefetch queries set `meta: { silent: true }` so they never toast.
+- Analytics views show "Last updated X min ago" + Refresh (`UiFreshness`).
+
+## 9. URL state — `useUrlState`
+
+Filters, date ranges, compare ranges, tab/section, sort, page and page size live in the URL so views are bookmarkable:
+
+```ts
+// features/cancel-refund/composables/useCancelRefundFilters.ts
+import { z } from 'zod'
+import { useUrlState } from '@/platform/url-state'
+
+export function useCancelRefundFilters() {
+  return useUrlState({
+    start_date: { schema: z.string().optional() },
+    end_date: { schema: z.string().optional() },
+    search: { schema: z.string().default(''), history: 'replace' },
+    order_by: { schema: z.string().optional() },
+    order_by_type: { schema: z.enum(['asc', 'desc']).optional() },
+    page: { schema: z.coerce.number().int().min(1).default(1), history: 'push' },
+  })
+}
+```
+
+- **Query keys keep the legacy names and formats** (check the route inventory / legacy view) so old bookmarks keep working. Never rename a query param.
+- Invalid values fall back to defaults; unknown keys are preserved.
+- `UiTabs` binds to a URL key (e.g. `section`) instead of local state.
+
+## 10. Pinia — session and UI state only
+
+Pinia holds only: auth/session (from `platform/auth`), permissions, active country, and genuinely shared UI state (sidebar, global dialogs). Use setup stores with explicit types:
+
+```ts
+export const useSessionStore = defineStore('session', () => {
+  const user = ref<SessionUser | null>(null)
+  const isAuthenticated = computed(() => user.value !== null)
+  return { user, isAuthenticated }
 })
 ```
 
-## 13. Client-side pagination must not trigger an API call
-
-```js
-// correct
-const changePage = (newPage) => { page.value = newPage }
-
-// wrong — do not refetch on page change in client mode
-const changePage = async (newPage) => {
-  page.value = newPage
-  await fetchData()
-}
-```
-
-## 14. Cache the loaded dataset
-
-```js
-if (allItems.value.length > 0 && !forceRefresh) return
-```
-
-Don't cache blindly forever — account for freshness, manual refresh, expiration, mutation after create/update/delete, and permissions.
-
-## 15. Do NOT load-all huge datasets
-
-Prefer server-side pagination when the dataset is very large, the query is expensive, data changes frequently, filtering needs DB logic, security requires server-side filtering, or browser memory would become significant. Never fake "load all" via hundreds of sequential requests unless explicitly justified.
-
-## 16. Hybrid pagination strategy
-
-Support both modes where practical:
-
-```js
-useList({ fetcher: getCancelRefund, mode: 'client' })
-useList({ fetcher: getLargeDataset, mode: 'server' })
-```
-
-- `client`: `API → load all → client filter → client sort → client paginate`
-- `server`: `page → API → server filter → server sort → server paginate`
-
-## 17. Avoid duplicate API requests
-
-Watch for: duplicate calls, calls triggered by pagination, unnecessary watcher-triggered calls, `onMounted()` + route watcher both firing, multiple components calling the same endpoint, repeated reactive dependencies. Before adding a `watch(..., { immediate: true })`, check whether the initial call already happens elsewhere:
-
-```js
-onMounted(fetchData)
-watch(() => route.query, fetchData, { immediate: true }) // may double-fire
-```
-
-## 18. Optimize reactive computation
-
-Use `computed()` for derived data instead of recomputing in templates/methods/watchers/multiple computeds. Avoid `watch(data, handler, { deep: true })` unless genuinely required.
-
-## 19. Avoid reprocessing large arrays
-
-Don't repeat the same `map`/`filter`/`sort`/`reduce` pass over the same data:
-
-```js
-// bad — three separate passes over items
-const total = items.filter(...).length
-const rows = items.filter(...).sort(...)
-const count = items.filter(...).length
-```
-
-Build one reusable computed pipeline instead. Weigh actual dataset size before optimizing prematurely.
-
-## 20. Table optimization
-
-For large client-side datasets: don't render every row at once, paginate displayed rows, consider virtual scrolling, keep `visibleItems` small, avoid expensive template expressions and repeated formatting calls inside large loops. The DOM should only render the current page (e.g. 10,000 `allItems` → 2,000 `filteredItems`/`sortedItems` → 20 `visibleItems` → 20 rendered rows).
-
-## 21. Search/filter optimization
-
-```text
-API → allItems → local search → local filter → local sort → local pagination
-```
-
-Don't call the API on page change, local sort change, local filter change, or search keystrokes unless the operation needs server-side data. Debounce search input when the dataset is large enough to matter.
-
-## 22. Reset pagination correctly
-
-```js
-watch(filters, () => { page.value = 1 })
-```
-
-Filter changes reset to page 1 and recompute `visibleItems` — without triggering an API request in client mode.
-
-## 23. Data mutation and cache invalidation
-
-After create/update/delete/cancel/refund on a load-all page, update the local dataset in place or invalidate and refresh it. Never leave stale client-side data without an explicit strategy.
-
-## 24. API load-all parameters
-
-Don't assume `GET /items` returns everything — check default/max limits, pagination behavior, total count, backend limits, response size, timeout, and query cost first. If aggregating "all" data requires many sequential requests, weigh that against just using server-side pagination.
-
-## 25. Performance before architecture
-
-Measure before optimizing: number of API requests, API duration, response size, record count, browser memory, render time, computation time, network waterfall, duplicate requests. The goal is not zero API requests — it's minimizing *unnecessary* ones while keeping memory, rendering, freshness, and backend load acceptable.
-
-## 26. Refactoring existing Vue 2 code
-
-Don't do a mechanical syntax conversion. Analyze responsibilities → identify API logic → identify business logic → identify reusable UI → identify pagination/filter/sort logic → extract composables → extract API module → extract components → convert to `<script setup>` → optimize API calls → optimize client-side data handling. The migration should improve the architecture, not just the syntax.
-
-## 27. Example target architecture (`cancel-refund`)
-
-```text
-features/cancel-refund/
-├── api/cancelRefund.api.js
-├── components/
-│   ├── CancelRefundFilter.vue
-│   ├── CancelRefundTable.vue
-│   └── CancelRefundDetail.vue
-├── composables/
-│   ├── useCancelRefund.js
-│   └── useCancelRefundList.js
-├── stores/cancelRefund.store.js
-├── utils/cancelRefund.utils.js
-└── views/CancelRefundPage.vue
-```
-
-Flow: `CancelRefundPage.vue → useCancelRefund() → useClientList() → cancelRefund.api.js → services/http.js → Backend`.
-
-Client-side pagination flow: `Backend → GET /v2/cancel-refund → allItems → filter → sort → paginate → visibleItems → Table`.
+Local state (`ref`/composables) for modal open state, form drafts, temporary UI state. **Never** API response data in Pinia; **never** business data in `localStorage`/`sessionStorage` (only `platform/auth/storage.ts` touches storage, for the existing legacy auth keys).
 
 ---
 
-## 28. Mandatory theme migration integration
+## 11. IMPORTANT — load-all vs server pagination (`useDataset`)
+
+Where the dataset is small enough (roadmap threshold: **< 1,000 rows**, confirmed from the endpoint's real totals): **load once, then filter/search/sort/paginate client-side** — page changes make **no** request. Otherwise use server pagination with cached pages and `keepPreviousData`.
+
+```ts
+const table = useDataset<CancelRefundItem>({
+  queryKey: () => cancelRefundKeys.list(filters.apiParams.value),
+  queryFn: ({ signal }) => getCancelRefund(filters.apiParams.value, { signal }).then((r) => r.data),
+  mode: 'client',                 // 'client' | 'server' — literal union, options type-checked per mode
+  domain: 'listing',
+  search: { fields: ['orderCode'] },
+})
+// table.visibleRows, table.total, table.page, table.sort, table.setPage(), table.resetFilters()
+```
+
+Rules:
+
+1. **Client mode** keeps the original dataset immutable and derives through one computed pipeline: `allRows → filtered → searched → sorted → paginated (visibleRows)`. Changing page, local sort, local filter or search does **not** call the API.
+2. Filter changes reset `page` to 1 without a request in client mode.
+3. **Server mode** when the dataset is large, the query is expensive, data changes often, filtering needs DB logic, security requires server filtering, or memory would be significant. Never fake "load all" with many sequential requests.
+4. **Parity first:** if the backend's search/sort semantics differ from a naive client implementation (regex search, collation, null ordering), stay in server mode and note it in the feature README.
+5. Before choosing client mode, check the endpoint's default/max limit, total count, response size, timeout and query cost.
+6. Debounce free-text search (300 ms).
+7. Mutations on a load-all list invalidate its query — never leave stale client data.
+8. The DOM renders only the current page or a virtualized window (`UiDataTable` virtualizes above 200 rendered rows).
+
+## 12. Avoid redundant work
+
+- Let TanStack Query dedupe requests — don't add `onMounted(fetch)` + `watch(route.query, fetch, { immediate: true })` pairs; reactive query keys replace both.
+- Use `computed()` for derived data; avoid `watch(..., { deep: true })` unless genuinely required.
+- Don't repeat the same `filter`/`map`/`sort` pass over the same array; build one pipeline.
+- Avoid expensive formatting inside large `v-for` loops — precompute in `model/` or a computed.
+- Measure before optimizing (request count, payload size, render time, network waterfall). The goal is zero *unnecessary* requests, not zero requests.
+
+## 13. Banned legacy patterns (lint-enforced)
+
+Options API · mixins · Vuex · Vue 2 filters · `$root` event bus / `$on`/`$off` · global component registration · `v-html` (use `UiHighlight` or the DOMPurify `SafeHtml` wrapper) · axios outside `api/` + `platform/http` · `window.*` globals (jQuery, `window.Papa`) · moment / moment-timezone (use `platform/format/date`) · `localStorage`/`sessionStorage` outside `platform/auth/storage.ts` · hard-coded colours or non-approved fonts/icon fonts (use tokens and `UiIcon`).
+
+## 14. Security essentials
+
+- Route guards are fail-closed via route `meta.permission` + `platform/rbac`; UI hiding is supplementary.
+- Exports go through `platform/export` (formula-injection sanitization; negatives untouched) and keep the legacy `check-permission` call where legacy had it.
+- Mock code is only reachable behind `import.meta.env.VITE_API_MODE === 'mock'`; features never import `mocks/`. Fixtures are synthetic only.
+
+## 15. Testing
+
+- Vitest + `@vue/test-utils` (`renderWithProviders` gives Pinia, QueryClient with retries off, router).
+- `model/` and composables: ≥ 90 % line coverage; every Zod schema has a parse/reject test; query composables are tested against MSW handlers.
+- `ui/` components get Storybook stories with the a11y addon.
+- Route-level parity (requests, values, exports, URL, permissions) is verified with the Playwright `v3` project against the legacy parity snapshots.
+
+## 16. Example target architecture (`cancel-refund`)
+
+```text
+features/cancel-refund/
+├── README.md
+├── api/
+│   ├── cancelRefund.api.ts
+│   ├── cancelRefund.schema.ts
+│   └── cancelRefund.keys.ts
+├── composables/
+│   ├── useCancelRefundFilters.ts      # useUrlState schema (legacy param names)
+│   ├── useCancelRefundListQuery.ts    # useQuery + policy('listing')
+│   ├── useCancelRefundTable.ts        # useDataset<CancelRefundItem>, mode 'client'
+│   └── useApproveRefund.ts            # useMutation + invalidates cancelRefundKeys.all()
+├── model/
+│   └── refundStatus.ts                # pure status/amount rules from legacy
+├── components/
+│   ├── CancelRefundFilterBar.vue      # UiFilterBar + chips
+│   ├── CancelRefundTable.vue          # UiDataTable
+│   └── CancelRefundDetailDrawer.vue   # UiDrawer
+├── views/CancelRefundPage.vue         # UiPageHeader + filter bar + table (thin)
+└── index.ts
+```
+
+Flow: `CancelRefundPage.vue → useCancelRefundFilters() (URL) → useCancelRefundTable() → useDataset → TanStack Query (key [country, user, 'listing', 'cancel-refund', params]) → cancelRefund.api.ts (Zod) → platform/http → Backend`.
+
+---
+
+## 17. Mandatory theme migration integration
 
 Visual theming is part of this skill's workflow, not an optional side reference. Whenever this skill creates or updates the `frontend-v3/` architecture, it **must** invoke the `vue3-theme-migration` skill — via the Skill tool (`skill: "vue3-theme-migration"`) — as a required execution step, not something to summarize or skip.
 
@@ -351,44 +392,48 @@ Analyze frontend/ + existing frontend-v3/ → plan modular architecture → crea
     ↓
 Invoke `vue3-theme-migration` skill (mandatory — not optional, not reference-only)
     ↓
-Theme analyzed from frontend/, implemented in frontend-v3/'s themes/ (Sass/SCSS + CSS variables), loaded globally
+Theme analyzed from frontend/, implemented in frontend-v3/src/ui/tokens/themes/ (Sass/SCSS + CSS variables), loaded globally
     ↓
 Verify global theme integration + modular theme architecture (per vue3-theme-migration's own checklist)
     ↓
-Continue remaining modular architecture work (composables, API layer, Pinia, pagination, etc.)
+Continue remaining architecture work (platform, API layer, queries, URL state, pages)
     ↓
 Final architecture + theme review
 ```
 
 - Pass along the same feature focus / `$ARGUMENTS` when it's relevant to the theme work; otherwise invoke it for the full theme migration.
-- Do not inline, paraphrase, or duplicate `vue3-theme-migration`'s implementation plan, token examples, or checklist here — delegate to it and rely on its own analysis, `themes/` architecture, and verification steps.
-- Its constraints carry over as-is: `frontend/` stays read-only reference, all implementation lands in `frontend-v3/`, JavaScript only (Sass/SCSS is expected and is not an exception), the theme loads globally via `main.js` → `@/themes`, and the architecture supports future theme switching without touching business components.
-- Its "Final review checklist" and "Deliverables" are required, not optional — this skill's own final review (below) isn't complete until the theme migration step has actually run and passed its checklist.
-- If `frontend-v3/` already has a theme implemented, still invoke the skill so it can verify (not just assume) global integration and modular theme architecture, and fill in any gaps.
+- Do not inline, paraphrase, or duplicate `vue3-theme-migration`'s implementation plan, token examples, or checklist here — delegate to it.
+- Its constraints carry over as-is: `frontend/` stays read-only, all implementation lands in `frontend-v3/`, TypeScript for application code (Sass/SCSS for styles), the theme lives in `src/ui/tokens/themes/` and loads globally via `main.ts` → `@/ui/tokens/themes`, and future theme switching needs no business-component changes.
+- Its "Final review checklist" and "Deliverables" are required — this skill's final review isn't complete until the theme step has run and passed.
+- If a theme already exists, still invoke the skill so it can verify (not assume) global integration and fill gaps.
 
 ---
 
 ## Steps to follow
 
 **Before coding:**
-1. Confirm the target feature/domain (from `$ARGUMENTS` or the request).
-2. Inspect the existing `frontend/` (Vue 2) architecture — as a functional reference only — for routes, API endpoints, request/response shapes, business rules, permissions, validation, UI behavior.
-3. Inspect `frontend-v3/` for its existing architecture, if any — reusable components, composables, API services, pagination utilities, and any theme already in place — so new work fits what's there instead of fighting it.
-4. Inspect the actual backend API behavior (default/max limits, response size, total count) to decide client-side vs server-side pagination.
-5. Check for an existing caching mechanism before adding one.
-6. Plan the target Vue 3 modular architecture (folders, features, composables, API modules) before creating files.
+1. Confirm the target feature/route (from `$ARGUMENTS` or the request).
+2. Read the roadmap docs if present (`02-TARGET-ARCHITECTURE.md`, the Page Migration Standard, the route inventory row for this route).
+3. Inspect `frontend/` as a functional reference: route, permissions, tabs, query params, endpoints, request/response shapes, business rules, validation, exports.
+4. Inspect `frontend-v3/` for existing `platform/`, `ui/`, feature modules and shared schemas to reuse — fit in, don't duplicate.
+5. Check the real API behaviour (limits, totals, response size, shapes) to write accurate Zod schemas and choose client vs server mode.
+6. Plan the module (api/schema/keys, composables, model, components, view) before creating files.
 
-**Create/update the `frontend-v3/` structure** for the planned architecture, then immediately run the mandatory theme integration step (§28): invoke the `vue3-theme-migration` skill so the theme is analyzed from `frontend/`, implemented under `themes/` (Sass/SCSS + CSS variables), and loaded globally in `frontend-v3/` — and its own global/modular theme checklist passes — before continuing with the rest of the feature work. This is a required step in the flow, never deferred or treated as optional reference material.
+**Create/update the structure**, then immediately run the mandatory theme step (§17) before continuing with the rest of the feature work.
 
-**Continue coding**, applying sections 1–24 above: Vue 3 + Composition API + `<script setup>` + JavaScript only, small focused components, business logic in composables, API logic in API modules, Pinia only for shared state, no duplicate API requests, client-side pagination when safe, server-side when the dataset demands it, no unnecessary watchers, no repeated array transformations, existing behavior preserved.
+**Continue coding** per §1–§16: strict TypeScript, Zod contracts, TanStack Query with domain policies, `useUrlState` with legacy param names, `useDataset` for lists, `ui/` primitives with all four data states, Pinia only for session/UI, permissions preserved, no banned patterns, existing behaviour preserved.
 
-**Final review**, covering both the modular architecture and the theme integration:
-- **Architecture** — Is the feature modular? Are responsibilities separated? Is the folder structure appropriate?
-- **Theme** — Was `vue3-theme-migration` actually invoked and did its checklist pass? Is the theme globally available throughout `frontend-v3/`? Does it use the required `themes/` + Sass/SCSS + CSS-variable architecture? Can a future theme be added without touching business components?
-- **API** — Are unnecessary/duplicate requests removed? Does pagination avoid triggering requests unnecessarily? Is API logic outside components?
-- **Performance** — API calls on initial load vs on page change? Loaded dataset size? Is client-side pagination actually safe here? Does the DOM render only the current page? Any repeated expensive computations?
-- **Maintainability** — Is the component shorter? Is logic reusable? Any duplicated patterns? Are existing abstractions reused? Is it simple enough?
-- **Safety** — Is `frontend/` unchanged? Is `frontend-v3/` free of TypeScript? Is there no unnecessary duplicate CSS/theme implementation?
+**Verify** on the pinned Node version: `npm run type-check`, `npm run lint`, `npm run test`, `npm run build` — all must pass. For route work, also run the Playwright `v3` parity/smoke checks if available.
+
+**Final review**:
+- **Architecture** — Correct layer for each file? Boundary rules respected? Feature exposes only `index.ts`? View thin, components small?
+- **Types** — `vue-tsc` passes strict? Any `any`, `!`, silencing casts? API types inferred from Zod? Props/emits type-based?
+- **Data** — All server data via TanStack Query with the right domain policy and scoped keys? Mutations invalidate the right keys? No server data in Pinia/refs/storage? Requests identical to legacy?
+- **URL** — Filters/tab/sort/page in `useUrlState` with legacy names? Reload and back/forward restore the view?
+- **Performance** — No duplicate or page-change requests in client mode? Correct client/server mode? Only visible rows rendered? Heavy libs lazy-loaded?
+- **UX/a11y** — Loading/empty/no-match/error states present? `ui/` primitives used? Keyboard-operable?
+- **Theme** — Was `vue3-theme-migration` invoked and did its checklist pass?
+- **Safety** — `frontend/` and `backend/` unchanged? Permissions identical to legacy? No `v-html`, no mock imports?
 
 Show the full contents of every new file and the diff for every modified file.
 
@@ -396,21 +441,15 @@ Show the full contents of every new file and the diff for every modified file.
 
 ## Golden rules
 
-1. JavaScript only — never introduce TypeScript.
-2. Feature-based architecture.
-3. Vue 3 Composition API.
-4. `<script setup>`.
-5. Small, focused components.
-6. Business logic in composables.
-7. API logic in API modules.
-8. Pinia only for shared application state.
-9. Reuse existing components and utilities.
-10. Avoid duplicate API calls.
-11. Client-side pagination when the dataset is reasonably small.
-12. Never load huge datasets just to eliminate API calls.
-13. Support server-side pagination when required.
-14. Prefer one API request + local pagination when safe.
-15. Keep original data separate from transformed/display data.
-16. Optimize based on measurements, not assumptions.
-17. Don't over-engineer.
-18. Theme migration (§28) is a mandatory, non-optional step of this workflow — always invoke the `vue3-theme-migration` skill when creating or updating the `frontend-v3/` architecture, and never treat it as reference-only or defer it indefinitely.
+1. Strict TypeScript everywhere in `frontend-v3/` — `vue-tsc` must pass; no `any`, `!`, or silencing casts.
+2. Respect the layers: `app/` · `features/` · `platform/` · `ui/` · `mocks/` (dev/test only), with boundary rules.
+3. Functional parity with legacy — same requests, values, defaults, permissions, exports and URL params.
+4. API types come from Zod schemas; response data is validated before use.
+5. All server state through TanStack Query with scoped keys and domain policies — never in Pinia or storage.
+6. URL holds filters, tabs, sort and paging, with legacy parameter names.
+7. Pinia only for session and shared UI state.
+8. Lists use `useDataset`: client mode when small and semantically safe, server mode otherwise; page changes in client mode never call the API.
+9. Components are small and use `ui/` primitives; every data view handles loading, empty, no-match and error.
+10. No Vue 2 patterns (Options API, mixins, Vuex, `v-html`, globals, moment).
+11. Measure before optimizing; don't over-engineer.
+12. Theme migration (§17) is a mandatory step — always invoke `vue3-theme-migration` when creating or updating the `frontend-v3/` architecture.
