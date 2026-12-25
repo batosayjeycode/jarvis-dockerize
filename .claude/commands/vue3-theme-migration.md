@@ -1,12 +1,12 @@
 ---
-description: Migrate the visual theme from the legacy frontend/ (Vue 2) into frontend-v3/ (Vue 3) as a clean, global, modular Sass/SCSS theme architecture (CSS variables for runtime switching) that supports future theme switching
+description: Migrate the visual theme from the legacy frontend/ (Vue 2) into jarvis-web-v3/ (Vue 3) as a clean, global, modular Sass/SCSS theme architecture (CSS variables for runtime switching) that supports future theme switching
 ---
 
-Act as a senior Vue.js architect working inside `frontend-v3/`, the new Vue 3 frontend being built alongside the existing `frontend/` (legacy Vue 2) app.
+Act as a senior Vue.js architect working inside `jarvis-web-v3/`, the new Vue 3 frontend being built alongside the existing `frontend/` (legacy Vue 2) app.
 
 **Input**: $ARGUMENTS — optional focus area (e.g. a specific component or theme name). If empty, perform the full theme migration described below.
 
-The goal: make `frontend-v3/` visually consistent with `frontend/` while introducing a clean, global, modular theme architecture — built with Sass/SCSS and CSS variables — that allows additional themes to be added and switched in the future. Vue 3, Composition API, `<script setup lang="ts">`, TypeScript (strict) for application code. Sass/SCSS is used for stylesheets.
+The goal: make `jarvis-web-v3/` visually consistent with `frontend/` while introducing a clean, global, modular theme architecture — built with Sass/SCSS and CSS variables — that allows additional themes to be added and switched in the future. Vue 3, Composition API, `<script setup lang="ts">`, TypeScript (strict) for application code. Sass/SCSS is used for stylesheets.
 
 ---
 
@@ -16,11 +16,11 @@ The goal: make `frontend-v3/` visually consistent with `frontend/` while introdu
 project/
 ├── backend/
 ├── frontend/       # existing/legacy Vue 2 app — reference only, read-only
-└── frontend-v3/    # new Vue 3 app — all implementation goes here
+└── jarvis-web-v3/    # new Vue 3 app — all implementation goes here
 ```
 
 - `frontend/` is the source of truth for the current visual theme. Inspect it only — never modify it unless explicitly requested.
-- All implementation happens inside `frontend-v3/`.
+- All implementation happens inside `jarvis-web-v3/`.
 - Do not blindly copy the Vue 2 architecture — rebuild the theme using a clean Vue 3-compatible architecture.
 - Write application code (theme entry point, theme-switching function) in TypeScript; styles stay in Sass/SCSS.
 
@@ -38,14 +38,14 @@ Before writing any code, inspect `frontend/` and identify — do not assume how 
 - Hover, active, focus, disabled, error, success, warning, and loading states.
 - Existing theme classes, UI framework styles and overrides, any existing dynamic theme behavior.
 
-Also inspect the current `frontend-v3/` structure so the theme architecture fits what already exists rather than fighting it.
+Also inspect the current `jarvis-web-v3/` structure so the theme architecture fits what already exists rather than fighting it.
 
 ## 3. Theme architecture
 
-Prefer a structure like this, adjusted to what `frontend-v3/` already has — don't create folders it doesn't need:
+Prefer a structure like this, adjusted to what `jarvis-web-v3/` already has — don't create folders it doesn't need:
 
 ```text
-frontend-v3/
+jarvis-web-v3/
 └── src/
     ├── ui/
     │   └── tokens/
@@ -74,7 +74,7 @@ frontend-v3/
 
 Underscore-prefixed `.scss` files are Sass partials (not compiled on their own); `index.scss` in each theme folder assembles them, and the top-level `themes/index.scss` assembles the themes. All paths below are relative to `src/ui/tokens/` (the design-token layer of the modernization roadmap). `themes/index.ts` is the only TypeScript entry point — it imports the compiled stylesheet and exposes the theme-switching function.
 
-Check `frontend-v3/package.json` for a `sass` devDependency before starting — Vite compiles `.scss` out of the box, but only once the `sass` package is installed (`npm install -D sass`).
+Check `jarvis-web-v3/package.json` for a `sass` devDependency before starting — Vite compiles `.scss` out of the box, but only once the `sass` package is installed (`npm install -D sass`).
 
 ## 4. Sass for organization, CSS variables for runtime values
 
@@ -250,7 +250,7 @@ Business components should not redefine global design tokens unnecessarily, and 
 
 ## 9. Avoid duplication
 
-Before adding a style: search existing global partials, component partials, variables, and UI framework overrides, and reuse/consolidate instead of re-adding. Use `@forward` to re-export a shared partial (see §7) rather than copy-pasting Sass or CSS rules between themes. Never blindly copy the entire legacy stylesheet directory into `frontend-v3/`.
+Before adding a style: search existing global partials, component partials, variables, and UI framework overrides, and reuse/consolidate instead of re-adding. Use `@forward` to re-export a shared partial (see §7) rather than copy-pasting Sass or CSS rules between themes. Never blindly copy the entire legacy stylesheet directory into `jarvis-web-v3/`.
 
 ## 10. Visual compatibility checklist
 
@@ -268,9 +268,9 @@ Vue 3, Composition API, `<script setup lang="ts">`, strict TypeScript for applic
 
 ## Implementation plan
 
-1. **Repository analysis** — inspect `frontend/` and `frontend-v3/`: Vue version, style architecture, global style entry points, UI framework, existing theme files/variables/classes, existing `frontend-v3` architecture, and whether `sass` is already a dependency.
+1. **Repository analysis** — inspect `frontend/` and `jarvis-web-v3/`: Vue version, style architecture, global style entry points, UI framework, existing theme files/variables/classes, existing `jarvis-web-v3` architecture, and whether `sass` is already a dependency.
 2. **Theme mapping** — map legacy styles → color tokens → typography tokens → spacing tokens → component styles → global styles. Identify what's global vs. theme-specific vs. component-specific vs. layout-specific vs. framework overrides.
-3. **Theme foundation** — create `frontend-v3/src/ui/tokens/themes/default/` with `_variables.scss`, `_colors.scss`, `_typography.scss`, `_components.scss`, and `index.scss`; install `sass` if missing.
+3. **Theme foundation** — create `jarvis-web-v3/src/ui/tokens/themes/default/` with `_variables.scss`, `_colors.scss`, `_typography.scss`, `_components.scss`, and `index.scss`; install `sass` if missing.
 4. **Global integration** — wire `themes/index.ts` (which imports the compiled `themes/index.scss`) into the Vue 3 app entry point so it loads automatically on startup.
 5. **Future theme infrastructure** — implement the minimum architecture needed to add another theme (e.g. `dark`), scoped via `[data-theme="…"]` and forwarding shared component partials, without touching business components.
 6. **Component verification** — check representative components: button, input, select, table, modal, dropdown, navigation, card, form, loading state, empty state, error state.
@@ -282,18 +282,18 @@ Vue 3, Composition API, `<script setup lang="ts">`, strict TypeScript for applic
 - **Sass/CSS**: Are styles duplicated? Are theme values centralized? Are hardcoded theme values unnecessarily repeated? Are global styles actually global? Do components reference CSS variables only — never a Sass variable directly? Is `@use`/`@forward` used to share partials instead of copy-pasting?
 - **Vue**: Is Vue 3 used correctly? Is `<script setup>` used? Is application code strict TypeScript that passes `vue-tsc` (Sass/SCSS for styling)?
 - **Performance**: Is theme loading efficient? Any unnecessary watchers? Is runtime CSS generation avoided (styles compiled ahead of time)?
-- **Safety**: Was `frontend/` left unchanged? Are all modifications contained within `frontend-v3/`?
+- **Safety**: Was `frontend/` left unchanged? Are all modifications contained within `jarvis-web-v3/`?
 
 ## Deliverables
 
-Report back with: the modular Sass/SCSS theme architecture created in `frontend-v3/`, the migrated default theme based on `frontend/`, how the theme is globally integrated, the centralized design tokens (Sass source + emitted CSS variables), the future theme-switching infrastructure, confirmation that `frontend/` is unchanged, the full list of created/modified files, and any known limitations or unavoidable visual differences.
+Report back with: the modular Sass/SCSS theme architecture created in `jarvis-web-v3/`, the migrated default theme based on `frontend/`, how the theme is globally integrated, the centralized design tokens (Sass source + emitted CSS variables), the future theme-switching infrastructure, confirmation that `frontend/` is unchanged, the full list of created/modified files, and any known limitations or unavoidable visual differences.
 
 ---
 
 ## Golden rules
 
 1. `frontend/` is read-only reference material — never modify it.
-2. All implementation lives inside `frontend-v3/`.
+2. All implementation lives inside `jarvis-web-v3/`.
 3. Strict TypeScript for application code; Sass/SCSS for styles.
 4. Vue 3, Composition API, `<script setup>`.
 5. Inspect the actual codebase before assuming how the legacy theme works.

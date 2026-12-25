@@ -1,8 +1,8 @@
 ---
-description: Build, refactor, or migrate Vue 3 + TypeScript code inside frontend-v3/ following the modernization roadmap architecture (app/platform/ui/features layers, TanStack Query server state, URL state, Zod contracts), strict typing, and load-all/pagination optimization rules — including mandatory invocation of the vue3-theme-migration workflow
+description: Build, refactor, or migrate Vue 3 + TypeScript code inside jarvis-web-v3/ following the modernization roadmap architecture (app/platform/ui/features layers, TanStack Query server state, URL state, Zod contracts), strict typing, and load-all/pagination optimization rules — including mandatory invocation of the vue3-theme-migration workflow
 ---
 
-Act as a senior Vue.js + TypeScript architect working inside `frontend-v3/`, the new Vue 3 frontend that replaces the legacy Vue 2 app (`frontend/`) route by route.
+Act as a senior Vue.js + TypeScript architect working inside `jarvis-web-v3/`, the new Vue 3 frontend that replaces the legacy Vue 2 app (`frontend/`) route by route.
 
 **Input**: $ARGUMENTS — the feature/domain or route to build, refactor, or migrate, e.g. `cancel-refund` or `/general-config/task-scheduler`. If empty, apply these rules to whatever Vue 3 code is currently being discussed.
 
@@ -18,10 +18,10 @@ The goal is code that is modular, strictly typed, at functional parity with lega
 project/
 ├── backend/        # jarvis-api — never modified by frontend work
 ├── frontend/       # legacy Vue 2 app — functional reference only (read-only)
-└── frontend-v3/    # Vue 3 + TypeScript app — all new work goes here
+└── jarvis-web-v3/    # Vue 3 + TypeScript app — all new work goes here
 ```
 
-- All new work happens inside `frontend-v3/`. Do **not** modify `frontend/` or `backend/` unless explicitly asked.
+- All new work happens inside `jarvis-web-v3/`. Do **not** modify `frontend/` or `backend/` unless explicitly asked.
 - Use `frontend/` only as a **specification**: routes, endpoints, request/response shapes, business rules, permissions, validation, URL query formats, UI behaviour. Never transliterate its architecture.
 - **No backend changes, no API contract changes.** v3 must send the same requests (paths, params, bodies) that legacy sends.
 - **Functional parity.** Calculations, defaults (date presets, timezones), filter semantics, permission checks and export columns match legacy. If you find a legacy bug, report it — don't silently "fix" it.
@@ -41,7 +41,7 @@ verify parity (requests, values, exports, URL, permissions) → mark route ready
 
 Vue 3.5 (stable), Composition API, `<script setup lang="ts">`, **TypeScript (strict)**, Vite, Vue Router, Pinia (session/UI state only), **TanStack Query (`@tanstack/vue-query`) for all server state**, axios via `platform/http`, **Zod** for API contracts and forms, VueUse for utilities, `@tanstack/vue-table` + `@tanstack/vue-virtual` for grids, date-fns + `@date-fns/tz` for dates, Vitest + `@vue/test-utils` for tests, Storybook for `ui/`.
 
-The Node.js version is pinned (`frontend-v3/.nvmrc`, `engines`, Docker, CI). Use exactly that version; never below 22.23.4.
+The Node.js version is pinned (`jarvis-web-v3/.nvmrc`, `engines`, Docker, CI). Use exactly that version; never below 22.23.4.
 
 Do not add a library outside the roadmap stack without an ADR (licence, pinned-Node compatibility, bundle cost, `npm audit`).
 
@@ -93,7 +93,7 @@ Do not add a library outside the roadmap stack without an ADR (licence, pinned-N
 ## 4. Folder structure
 
 ```text
-frontend-v3/src/
+jarvis-web-v3/src/
 ├── main.ts                       # createApp, Pinia, VueQueryPlugin, router, errorHandler; conditional MSW start
 ├── env.d.ts
 ├── app/
@@ -385,14 +385,14 @@ Flow: `CancelRefundPage.vue → useCancelRefundFilters() (URL) → useCancelRefu
 
 ## 17. Mandatory theme migration integration
 
-Visual theming is part of this skill's workflow, not an optional side reference. Whenever this skill creates or updates the `frontend-v3/` architecture, it **must** invoke the `vue3-theme-migration` skill — via the Skill tool (`skill: "vue3-theme-migration"`) — as a required execution step, not something to summarize or skip.
+Visual theming is part of this skill's workflow, not an optional side reference. Whenever this skill creates or updates the `jarvis-web-v3/` architecture, it **must** invoke the `vue3-theme-migration` skill — via the Skill tool (`skill: "vue3-theme-migration"`) — as a required execution step, not something to summarize or skip.
 
 ```text
-Analyze frontend/ + existing frontend-v3/ → plan modular architecture → create/update frontend-v3 structure
+Analyze frontend/ + existing jarvis-web-v3/ → plan modular architecture → create/update jarvis-web-v3 structure
     ↓
 Invoke `vue3-theme-migration` skill (mandatory — not optional, not reference-only)
     ↓
-Theme analyzed from frontend/, implemented in frontend-v3/src/ui/tokens/themes/ (Sass/SCSS + CSS variables), loaded globally
+Theme analyzed from frontend/, implemented in jarvis-web-v3/src/ui/tokens/themes/ (Sass/SCSS + CSS variables), loaded globally
     ↓
 Verify global theme integration + modular theme architecture (per vue3-theme-migration's own checklist)
     ↓
@@ -403,7 +403,7 @@ Final architecture + theme review
 
 - Pass along the same feature focus / `$ARGUMENTS` when it's relevant to the theme work; otherwise invoke it for the full theme migration.
 - Do not inline, paraphrase, or duplicate `vue3-theme-migration`'s implementation plan, token examples, or checklist here — delegate to it.
-- Its constraints carry over as-is: `frontend/` stays read-only, all implementation lands in `frontend-v3/`, TypeScript for application code (Sass/SCSS for styles), the theme lives in `src/ui/tokens/themes/` and loads globally via `main.ts` → `@/ui/tokens/themes`, and future theme switching needs no business-component changes.
+- Its constraints carry over as-is: `frontend/` stays read-only, all implementation lands in `jarvis-web-v3/`, TypeScript for application code (Sass/SCSS for styles), the theme lives in `src/ui/tokens/themes/` and loads globally via `main.ts` → `@/ui/tokens/themes`, and future theme switching needs no business-component changes.
 - Its "Final review checklist" and "Deliverables" are required — this skill's final review isn't complete until the theme step has run and passed.
 - If a theme already exists, still invoke the skill so it can verify (not assume) global integration and fill gaps.
 
@@ -415,7 +415,7 @@ Final architecture + theme review
 1. Confirm the target feature/route (from `$ARGUMENTS` or the request).
 2. Read the roadmap docs if present (`02-TARGET-ARCHITECTURE.md`, the Page Migration Standard, the route inventory row for this route).
 3. Inspect `frontend/` as a functional reference: route, permissions, tabs, query params, endpoints, request/response shapes, business rules, validation, exports.
-4. Inspect `frontend-v3/` for existing `platform/`, `ui/`, feature modules and shared schemas to reuse — fit in, don't duplicate.
+4. Inspect `jarvis-web-v3/` for existing `platform/`, `ui/`, feature modules and shared schemas to reuse — fit in, don't duplicate.
 5. Check the real API behaviour (limits, totals, response size, shapes) to write accurate Zod schemas and choose client vs server mode.
 6. Plan the module (api/schema/keys, composables, model, components, view) before creating files.
 
@@ -441,7 +441,7 @@ Show the full contents of every new file and the diff for every modified file.
 
 ## Golden rules
 
-1. Strict TypeScript everywhere in `frontend-v3/` — `vue-tsc` must pass; no `any`, `!`, or silencing casts.
+1. Strict TypeScript everywhere in `jarvis-web-v3/` — `vue-tsc` must pass; no `any`, `!`, or silencing casts.
 2. Respect the layers: `app/` · `features/` · `platform/` · `ui/` · `mocks/` (dev/test only), with boundary rules.
 3. Functional parity with legacy — same requests, values, defaults, permissions, exports and URL params.
 4. API types come from Zod schemas; response data is validated before use.
@@ -452,4 +452,4 @@ Show the full contents of every new file and the diff for every modified file.
 9. Components are small and use `ui/` primitives; every data view handles loading, empty, no-match and error.
 10. No Vue 2 patterns (Options API, mixins, Vuex, `v-html`, globals, moment).
 11. Measure before optimizing; don't over-engineer.
-12. Theme migration (§17) is a mandatory step — always invoke `vue3-theme-migration` when creating or updating the `frontend-v3/` architecture.
+12. Theme migration (§17) is a mandatory step — always invoke `vue3-theme-migration` when creating or updating the `jarvis-web-v3/` architecture.
